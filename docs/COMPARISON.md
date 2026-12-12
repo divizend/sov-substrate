@@ -1,0 +1,33 @@
+# Measured comparison with the reference sov
+
+Measured on 2026-12-12 against nalenz.org/sov commit `1b533a7` (2026-12-11). "Here" is this repository at the commit containing this file. Counts are `wc -l` and lockfile entries; nothing is estimated unless marked.
+
+| Dimension | Reference sov | sov-substrate | Notes |
+|---|---|---|---|
+| Kernel / runtime source | 5,111 lines Rust | 1,879 lines JS in `src/` (≈1,500 trusted, without CLI and RDF) | |
+| Third-party packages | 14 direct, 172 in `Cargo.lock` | 0 | `package.json` has no dependencies |
+| Toolchain to build | Nix flake, pinned `hydra-compile`, `rete`, Rust | none (Node ≥ 22) | no build step |
+| Runtime size | ~2.5 MB static binary (README) | Node.js runtime (~100 MB) + 0.1 MB source | the reference wins here; Node + OpenSSL are a much larger, if widely audited, TCB |
+| Domain pieces | 51 Hydra files, 2,083 lines | 13 pieces + 2 functions, 182 lines `.sov` | not feature-equivalent: the reference runs a real server |
+| Port typing | strings (`"ssh:HostKey"`) | structural types, checked on every wire, with explanations | `test/security.test.mjs` |
+| Effect authority | ambient (any piece may call `files.*`, `system.*`) | per instance: grants ∩ declared needs, per effect | tests: escalation, undeclared effect |
+| Signatures / identities | none | Ed25519 `did:key`, signed revisions, attestations, delegation, revocation, rotation | |
+| Rollback protection | none (`previousRoot` links only) | monotonic `seq`, replay refused | demo step 11 |
+| Secrets | one AES-256-GCM key | HPKE multi-recipient envelopes, scrypt keystore, Shamir recovery | RFC 9180 vectors pass |
+| Termination of pieces | not guaranteed (general recursion) | guaranteed (total language) + fuel | |
+| Automated tests | 1 Rust file, 1 Node file | 24 tests (unit, property, fuzz, adversarial) + 12-step acceptance demo | `npm test`, `npm run demo` |
+| Reproducibility | Nix-pinned toolchain | object ids are platform-independent; restored world is byte-identical (demo step 10) | |
+| Portability | Linux, Windows binaries | anywhere Node ≥ 22 runs; tested on Linux only | |
+| Real deployment | live on a VPS (nalenz.org) | none yet: realises configuration under a world root, not on `/` | see LIMITATIONS |
+
+## How to reproduce
+```
+git clone <this repo> && cd sov-substrate
+wc -l src/*.mjs; cat package.json
+node --test test/*.test.mjs
+bash demo/acceptance.sh
+```
+For the reference: `git clone https://tangled.org/nalenz.org/sov && cat crates/sov/src/*.rs crates/sov/src/*/*.rs | wc -l && grep -c '^\[\[package\]\]' crates/sov/Cargo.lock`.
+
+## Reading the numbers
+Fewer lines and zero packages make the system easier to audit, but this is a vertical slice, not a replacement: the reference operates a real server today, and this implementation has not yet converged a real host. Composability, security and reproducibility improvements are demonstrated by the tests and the demo; usability and operational reliability are not yet measured beyond that.

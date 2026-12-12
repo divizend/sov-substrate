@@ -1,3 +1,37 @@
 # sov-substrate
 
-Work in progress, see issue #1 and the open merge request.
+A sovereign computational substrate: one typed, content-addressed, signed graph that defines components ("pieces"), their composition into systems, their permissions, their secrets and the infrastructure they produce, plus a small runtime that validates that graph and reconciles the world with it. It builds on the ideas of [nalenz.org/sov](https://tangled.org/nalenz.org/sov) and addresses the limitations listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+- **Pieces** are pure functions in a small total language with typed input and output ports, declared capabilities, contracts and tests. Identity is the SHA-256 of their canonical form.
+- **Systems** wire piece instances together (process-bigraph style). Wires are type-checked with explanations; effects (files, HTTP routes, git repositories, probes) are data, and each one must be allowed by the instance's grants and the piece's declared needs.
+- **Revisions** form an Ed25519-signed chain (`did:key` identities) with delegation, revocation, key rotation and rollback protection. Secrets live in the graph as HPKE-encrypted subgraphs.
+- **The commons** has no centre: signed, self-verifying bundles are imported only after signature, trust-policy, type, contract and test checks.
+- **Recovery**: encrypted backups plus Shamir k-of-n shares of the identity; the demo restores a byte-identical world on a fresh home.
+
+No third-party packages, no build step, no network, no AI needed. Node.js ≥ 22 and git.
+
+## Quick start
+```sh
+export SOV_PASSPHRASE='a long passphrase'
+bin/sov init --shares 3 --threshold 2          # identity + recovery shares (store them separately)
+bin/sov add pieces/web.sov pieces/infra.sov    # type-check, run contracts and tests
+bin/sov search out:resource                    # discover
+bin/sov validate demo/personal.sov             # explain problems before anything runs
+bin/sov apply demo/personal.sov -m "first"     # sign revision 1, reconcile ./.sov/world
+bin/sov serve --port 8080                      # apps by Host header; UI at http://127.0.0.1:8080/.sov/ui
+bin/sov inspect                                # dependency and permission structure
+```
+Full walkthrough of all ten acceptance criteria: `bash demo/acceptance.sh`. Tests: `node --test test/*.test.mjs`.
+
+## Documentation
+- [docs/SPEC.md](docs/SPEC.md): formal model (objects, language, typing, evaluation, composition, capabilities, state layers, revisions, reconciliation, secrets, commons)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): study of the reference, design, decisions and rejected alternatives
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)
+- [docs/COMPARISON.md](docs/COMPARISON.md): measured against the reference
+- [docs/LIMITATIONS.md](docs/LIMITATIONS.md)
+
+## Layout
+`src/` runtime (≈1,900 lines), `pieces/` standard pieces, `demo/` acceptance demo, `test/` tests, `ui/` local interface, `bin/sov` CLI.
+
+## Licence
+MIT
