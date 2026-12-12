@@ -10,6 +10,7 @@ export SOV_PASSPHRASE='correct horse battery staple'
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 expect_fail() { if "$@"; then echo "UNEXPECTED SUCCESS: $*"; exit 1; else echo "(failed as expected)"; fi; }
 cd "$REPO"
+sed "s/18080/$PORT/g" demo/personal.sov > "$W/personal.sov"
 
 step "1. Bootstrap two independent participants on this machine (no network, no install step)"
 $SOV --home "$W/alice" init --shares 3 --threshold 2 --json > "$W/alice-init.json"
@@ -34,12 +35,12 @@ $SOV --home "$W/alice" search reading list
 $SOV --home "$W/alice" search out:resource in:'(list (record (path string)'
 
 step "6. Validate before execution: a broken composition is explained, not executed (criterion 3)"
-sed -e 's/(wire reading.notes pages.notes)/(wire reading.notes site.pages)/' demo/personal.sov > "$W/broken.sov"
+sed -e 's/(wire reading.notes pages.notes)/(wire reading.notes site.pages)/' "$W/personal.sov" > "$W/broken.sov"
 expect_fail $SOV --home "$W/alice" validate "$W/broken.sov"
-$SOV --home "$W/alice" validate demo/personal.sov
+$SOV --home "$W/alice" validate "$W/personal.sov"
 
 step "7. Deploy the composed system: sign revision 1 and reconcile the world (criterion 4)"
-$SOV --home "$W/alice" apply demo/personal.sov -m "initial personal infrastructure"
+$SOV --home "$W/alice" apply "$W/personal.sov" -m "initial personal infrastructure"
 SOV_SECRET_VALUE='https://ntfy.example/topic-only-alice-knows' $SOV --home "$W/alice" secret-set ntfy-url
 $SOV --home "$W/alice" apply
 $SOV --home "$W/alice" serve --port "$PORT" > "$W/serve.log" 2>&1 &
@@ -56,7 +57,7 @@ $SOV --home "$W/alice" inspect
 $SOV --home "$W/alice" query 'depends(?piece, ?dep)' | head -12
 
 step "9. Modify one thing without touching anything else (criterion 6)"
-sed -e 's/(set greeting "Hello")/(set greeting "Servus")/' demo/personal.sov > "$W/personal-v2.sov"
+sed -e 's/(set greeting "Hello")/(set greeting "Servus")/' "$W/personal.sov" > "$W/personal-v2.sov"
 $SOV --home "$W/alice" propose "$W/personal-v2.sov"
 $SOV --home "$W/alice" apply "$W/personal-v2.sov" -m "friendlier greeting"
 sleep 0.2; curl -sf -H 'Host: home.example' "http://127.0.0.1:$PORT/api/hello/Julian"; echo
