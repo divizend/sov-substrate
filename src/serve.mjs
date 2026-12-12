@@ -9,6 +9,7 @@ import { evaluateSystem, inspectSystem, compileSystem } from './system.mjs';
 import { apply as applyFn, makeCtx, EvalErr, read, parseExpr, evaluate, toJson } from './lang.mjs';
 import { plan } from './reconcile.mjs';
 import { search, bundle, equivalents } from './commons.mjs';
+import { canonical } from './canon.mjs';
 import { describePiece, runTests, resolver, names } from './piece.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui', 'index.html');
@@ -76,7 +77,7 @@ export function createServer(home, { secrets = null } = {}) {
           return json(res, { ok: ev.ok, errors: ev.errors, warnings: ev.warnings,
             effects: { added: [...after.keys()].filter(k => !before.has(k)), removed: [...before.keys()].filter(k => !after.has(k)), changed: [...after.keys()].filter(k => before.has(k) && JSON.stringify(before.get(k).json) !== JSON.stringify(after.get(k).json)) },
             permissions: { added: [...capsAfter].filter(c => !capsBefore.has(c)), removed: [...capsBefore].filter(c => !capsAfter.has(c)) },
-            affectedInstances: Object.keys(sys.instances).filter(id => JSON.stringify(sys.instances[id]) !== JSON.stringify(cur?.system.instances[id]) || JSON.stringify(sys.grants[id]) !== JSON.stringify(cur?.system.grants[id])) });
+            affectedInstances: Object.keys(sys.instances).filter(id => canonical(sys.instances[id] ?? null) !== canonical(cur?.system.instances[id] ?? null) || canonical(sys.grants[id] ?? null) !== canonical(cur?.system.grants[id] ?? null)) });
         }
         return json(res, { error: 'not found' }, 404);
       }
