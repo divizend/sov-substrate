@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>sov</title>
+<style>
+  :root { --bg:#fbfaf8; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --accent:#2f6f5e; --warn:#a4462b; --card:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151516; --fg:#ececec; --muted:#9b9ba1; --line:#333; --accent:#6cc2a8; --warn:#e88b6d; --card:#1e1e20; } }
+  * { box-sizing:border-box } body { margin:0; font:14px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--fg) }
+  header { display:flex; gap:1rem; align-items:center; padding:.6rem 1rem; border-bottom:1px solid var(--line) }
+  header b { font-size:15px } header .meta { color:var(--muted); font-size:12px } header input { margin-left:auto; width:22rem; padding:.35rem .6rem; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg) }
+  main { display:grid; grid-template-columns: 1fr 26rem; height:calc(100vh - 46px) }
+  #graph { overflow:auto; position:relative } svg { display:block }
+  .node rect { fill:var(--card); stroke:var(--line); rx:8 } .node.sel rect { stroke:var(--accent); stroke-width:2 } .node { cursor:pointer }
+  .node text { fill:var(--fg); font-size:12px } .node .sub { fill:var(--muted); font-size:11px } .node .cap { fill:var(--accent); font-size:10px }
+  .wire { stroke:var(--accent); stroke-width:1.6; fill:none; opacity:.8 } .wirelabel { fill:var(--muted); font-size:10px }
+  aside { border-left:1px solid var(--line); overflow:auto; padding:0 1rem 2rem }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:1.2rem 0 .4rem }
+  .tabs { display:flex; gap:.3rem; margin-top:.8rem } .tabs button { border:1px solid var(--line); background:var(--card); color:var(--fg); padding:.3rem .7rem; border-radius:6px; cursor:pointer } .tabs button.on { border-color:var(--accent); color:var(--accent) }
+  pre { white-space:pre-wrap; word-break:break-word; background:var(--card); border:1px solid var(--line); padding:.5rem; border-radius:6px; font-size:12px }
+  code, .mono { font-family: ui-monospace, monospace; font-size:12px } .muted { color:var(--muted) } .ok { color:var(--accent) } .bad { color:var(--warn) }
+  ul { padding-left:1.1rem; margin:.2rem 0 } li { margin:.15rem 0 } textarea { width:100%; height:16rem; font:12px ui-monospace,monospace; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px }
+  .btn { border:1px solid var(--accent); color:var(--accent); background:none; padding:.35rem .8rem; border-radius:6px; cursor:pointer; margin-top:.4rem }
+</style>
+</head>
+<body>
+<header><b>sov</b><span class="meta" id="meta">loading…</span><input id="q" placeholder="Search pieces: words, in:string, out:resource"></header>
+<main>
+  <section id="graph"></section>
+  <aside>
+    <div class="tabs"><button data-t="inspect" class="on">Inspect</button><button data-t="plan">Plan</button><button data-t="history">History</button><button data-t="search">Search</button><button data-t="propose">Propose</button></div>
+    <div id="panel"></div>
+  </aside>
+</main>
+<script>
+const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' })[c]);
+const api = (p, o) => fetch('/.sov/api/' + p, o).then(r => r.json());
+let state = null, sel = null, tab = 'inspect';
+
+async function load() {
+  state = await api('state');
+  if (state.empty) { $('#meta').textContent = 'no revision yet: sov apply SYSTEM.sov'; return; }
+  const r = state.revision;
+  $('#meta').innerHTML = `system <b>${esc(r.name)}</b> · revision ${r.seq} · <span class="mono">${esc(r.hash.slice(0, 19))}…</span> · owner <span class="mono">${esc(r.owner.slice(0, 22))}…</span> · ${state.errors?.length ? `<span class="bad">${state.errors.length} problem(s)</span>` : '<span class="ok">valid</span>'}`;
+  drawGraph(); render();
+}
+
+// Layered layout: column = dependency depth, so data flows left to right.
+function drawGraph() {
+  const inst = state.inspect.instances, depth = {};
+  const d = (id) => depth[id] ?? (depth[id] = Math.max(0, ...inst.find(i => i.id === id).dependsOn.map(x => d(x) + 1)));
+  inst.forEach(i => d(i.id));
+  const cols = {}; inst.forEach(i => (cols[depth[i.id]] ||= []).push(i));
+  const W = 230, H = 74, GX = 80, GY = 22, pos = {};
+  Object.entries(cols).forEach(([c, list]) => list.forEach((i, k) => { pos[i.id] = { x: 30 + c * (W + GX), y: 30 + k * (H + GY) }; }));
+  const width = 60 + Object.keys(cols).length * (W + GX), height = 60 + Math.max(...Object.values(cols).map(l => l.length)) * (H + GY);
+  let s = `<svg width="${width}" height="${height}">`;
+  for (const w of state.inspect.wires) {
+    const [f, fp] = w.from.split('.'), [t, tp] = w.to.split('.'), a = pos[f], b = pos[t];
+    const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2;
+    s += `<path class="wire" d="M${x1},${y1} C${x1 + 40},${y1} ${x2 - 40},${y2} ${x2},${y2}"/><text class="wirelabel" x="${(x1 + x2) / 2 - 20}" y="${(y1 + y2) / 2 - 4}">${esc(fp)} → ${esc(tp)}</text>`;
+  }
+  for (const i of inst) {
+    const p = pos[i.id], caps = i.granted.length ? i.granted.map(c => c.split(':')[0]).filter((v, k, a) => a.indexOf(v) === k).join(' · ') : 'pure';
+    s += `<g class="node ${sel === i.id ? 'sel' : ''}" data-id="${esc(i.id)}"><rect x="${p.x}" y="${p.y}" width="${W}" height="${H}"/>
+      <text x="${p.x + 10}" y="${p.y + 20}"><tspan font-weight="600">${esc(i.id)}</tspan></text>
+      <text class="sub" x="${p.x + 10}" y="${p.y + 38}">${esc(i.piece)}@${esc(i.version)}</text>
+      <text class="cap" x="${p.x + 10}" y="${p.y + 58}">${esc(caps)}</text></g>`;
+  }
+  $('#graph').innerHTML = s + '</svg>';
+  document.querySelectorAll('.node').forEach(n => n.onclick = () => { sel = n.dataset.id; tab = 'inspect'; drawGraph(); render(); });
+}
+
+async function render() {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  const P = $('#panel');
+  if (tab === 'inspect') {
+    if (!sel) { P.innerHTML = `<h2>System</h2><p>${state.inspect.instances.length} instances, ${state.inspect.wires.length} wires, ${state.resources.length} effects. Select a node to see its interface, code, permissions and effects.</p>
+      <h2>Problems</h2>${(state.errors || []).length ? '<ul>' + state.errors.map(e => `<li class="bad">${esc(e.where)}: ${esc(e.message)}</li>`).join('') + '</ul>' : '<p class="ok">none</p>'}
+      <h2>Warnings</h2>${(state.inspect.warnings || []).length ? '<ul>' + state.inspect.warnings.map(e => `<li>${esc(e.where)}: ${esc(e.message)}</li>`).join('') + '</ul>' : '<p class="muted">none</p>'}`; return; }
+    const i = state.inspect.instances.find(x => x.id === sel), d = await api('piece/' + encodeURIComponent(i.hash));
+    const effects = state.resources.filter(r => r.instance === sel);
+    P.innerHTML = `<h2>${esc(sel)}</h2><p><b>${esc(d.name)}</b>@${esc(d.version)} · ${esc(d.license)}<br><span class="muted">${esc(d.summary)}</span></p>
+      <h2>Interface</h2><ul>${Object.entries(d.inputs).map(([k, t]) => `<li>in <b>${esc(k)}</b> <code>${esc(t)}</code></li>`).join('')}${Object.entries(d.outputs).map(([k, t]) => `<li>out <b>${esc(k)}</b> <code>${esc(t)}</code></li>`).join('')}</ul>
+      <h2>Permissions</h2><p>declares (upper bound): ${d.needs.map(c => `<code>${esc(c)}</code>`).join(' ') || 'none (pure)'}<br>granted here: ${i.granted.map(c => `<code>${esc(c)}</code>`).join(' ') || 'none'}</p>
+      <h2>Effects (${effects.length})</h2><ul>${effects.map(r => `<li class="mono">${esc(r.key)}</li>`).join('')}</ul>
+      <h2>Contracts & tests</h2><ul>${d.invariants.map(n => `<li>invariant: ${esc(n)}</li>`).join('')}${d.tests.map(t => `<li class="${t.ok ? 'ok' : 'bad'}">${t.ok ? '✓' : '✗'} ${esc(t.name)}${t.message ? ': ' + esc(t.message) : ''}</li>`).join('')}</ul>
+      <h2>Code dependencies</h2><ul>${d.uses.map(u => `<li>${esc(u.name)} <span class="mono muted">${esc(u.hash.slice(0, 19))}…</span></li>`).join('') || '<li class="muted">none</li>'}</ul>
+      <h2>Similar pieces</h2><ul>${d.equivalents.map(e => `<li>${esc(e.name)}: ${esc(e.verdict)}</li>`).join('') || '<li class="muted">none found</li>'}</ul>
+      <h2>Definition</h2><pre>${esc(d.source)}</pre><p class="mono muted">${esc(i.hash)}<br>structural ${esc(d.structuralHash)}</p>`;
+  } else if (tab === 'plan') {
+    const p = state.plan, sym = { create: '+', update: '~', delete: '−', keep: '!', unknown: '?', error: 'E' };
+    P.innerHTML = `<h2>Plan for the current revision</h2><p>${p.summary.create} create · ${p.summary.update} update · ${p.summary.delete} delete · ${p.summary.noop} unchanged</p>
+      <ul>${p.actions.filter(a => a.op !== 'noop').map(a => `<li class="${a.op === 'delete' ? 'bad' : ''}"><b>${sym[a.op]}</b> <span class="mono">${esc(a.key)}</span> ${a.note ? `<span class="muted">(${esc(a.note)})</span>` : ''} ${a.risk ? `<span class="bad">risk: ${esc(a.risk)}</span>` : ''}</li>`).join('') || '<li class="muted">world matches the graph</li>'}</ul>`;
+  } else if (tab === 'history') {
+    const log = await api('log');
+    P.innerHTML = `<h2>Signed history</h2><p class="muted">Every signature verified back to genesis.</p><ul>${log.map(r => `<li>#${r.seq} ${esc(r.message)}<br><span class="mono muted">${esc(r.time)} · ${esc(r.author.slice(0, 22))}…</span></li>`).join('')}</ul>`;
+  } else if (tab === 'search') {
+    const q = $('#q').value, r = q ? await api('search?q=' + encodeURIComponent(q)) : [];
+    P.innerHTML = `<h2>Search ${q ? '“' + esc(q) + '”' : ''}</h2>${q ? '' : '<p class="muted">Type in the search box. Words match names and summaries; in:TYPE and out:TYPE match port types.</p>'}<ul>${r.map(x => `<li><b>${esc(x.name)}</b> <span class="muted">${esc(x.kind)} ${esc(x.version || '')}</span><br>${esc(x.summary)}<br><code>${esc(x.signature)}</code></li>`).join('')}</ul>`;
+  } else if (tab === 'propose') {
+    P.innerHTML = `<h2>Propose a change</h2><p class="muted">Paste a (system …) definition. You see effects, permissions and affected instances before anything is signed; applying stays a signed CLI step (sov apply).</p>
+      <textarea id="src" placeholder="(system ${esc(state.revision.name)} …)"></textarea><button class="btn" id="go">Preview consequences</button><div id="res"></div>`;
+    $('#go').onclick = async () => {
+      const r = await api('propose', { method: 'POST', body: JSON.stringify({ source: $('#src').value }) });
+      if (r.error) { $('#res').innerHTML = `<p class="bad">${esc(r.error)}</p>`; return; }
+      $('#res').innerHTML = `<h2>${r.ok ? '<span class="ok">valid</span>' : '<span class="bad">invalid</span>'}</h2>${(r.errors || []).map(e => `<p class="bad">${esc(e.where)}: ${esc(e.message)}</p>`).join('')}
+        <p>affected instances: ${esc(r.affectedInstances?.join(', ') || 'none')}</p><p>permissions added: ${esc(r.permissions?.added.join(', ') || 'none')}<br>removed: ${esc(r.permissions?.removed.join(', ') || 'none')}</p>
+        <p>effects added: ${esc(r.effects?.added.join(', ') || 'none')}<br>removed: ${esc(r.effects?.removed.join(', ') || 'none')}<br>changed: ${esc(r.effects?.changed.join(', ') || 'none')}</p>`;
+    };
+  }
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; if (tab === 'inspect') { /* keep selection */ } render(); });
+$('#q').onkeydown = (e) => { if (e.key === 'Enter') { tab = 'search'; render(); } };
+load().catch(e => { $('#meta').textContent = 'error: ' + e.message; });
+</script>
+</body>
+</html>
