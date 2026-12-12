@@ -23,7 +23,7 @@ function setup() {
 const sys = (home, src) => compileSystem(src, home.store, (x) => toJson(evaluate(parseExpr(x, names(home.store)), {}, makeCtx({ resolve: resolver(home.store) }))));
 const EVIL = `(piece evil/writer (version "1.0.0") (summary "x") (in (p string)) (out (resources (list resource))) (needs "fs.write:**")
   (impl (record (resources (list (file p "pwned"))))) (test "t" (given (p "a")) (check true)))`;
-const SITE = `(system s (use site web/static-site (set host "a.example") (set pages (list (record (path "/") (html "hi"))))) (grant site "fs.write:www/a.example/**" "http.serve:a.example"))`;
+const SITE = `(system s (use site web/static-site (set host "a.example") (set pages (list (record (path "/") (html "hi"))))) (grant site "fs.write:var/www/a.example/**" "http.serve:a.example"))`;
 
 test('effects outside the instance grant are refused', () => {
   const { home } = setup(); compileSource(EVIL, home.store);
@@ -79,7 +79,7 @@ test('forged revisions, replayed HEADs and tampered objects are rejected', () =>
 test('delegation: attenuated grants allow revisions, widening and revocation do not', () => {
   const { home, id } = setup(); home.commit(id, sys(home, SITE), 'genesis');
   const ci = C.newIdentity();
-  const g = home.grant(id, ci.did, ['sov.revise:s', 'fs.write:www/**']);
+  const g = home.grant(id, ci.did, ['sov.revise:s', 'fs.write:var/www/**']);
   const r = home.commit(ci, sys(home, SITE.replace('"hi"', '"from ci"')), 'by delegate', { grant: g });
   assert.equal(r.revision.author, ci.did);
   const sub = C.newIdentity();
@@ -113,12 +113,12 @@ test('reconciler: drift is reported, unmanaged changes are kept, interrupted app
   const { home, id } = setup(); const c = home.commit(id, sys(home, SITE), 'x');
   const ev = evaluateSystem(c.revision ? sys(home, SITE) : null, home.store);
   apply(home, ev.resources, c.hash, {});
-  const f = path.join(home.root, 'www/a.example/index.html');
+  const f = path.join(home.root, 'var/www/a.example/index.html');
   fs.writeFileSync(f, 'edited by hand');
   const p = plan(home, ev.resources, {});
-  assert.match(p.actions.find(a => a.key === 'file:www/a.example/index.html').note, /drift/);
+  assert.match(p.actions.find(a => a.key === 'file:var/www/a.example/index.html').note, /drift/);
   const p2 = plan(home, [], {});
-  assert.equal(p2.actions.find(a => a.key === 'file:www/a.example/index.html').op, 'keep');
+  assert.equal(p2.actions.find(a => a.key === 'file:var/www/a.example/index.html').op, 'keep');
   home.saveJson('state/journal.json', { revision: c.hash, actions: ['create x'] });
   fs.rmSync(f);
   const r = apply(home, ev.resources, c.hash, {});

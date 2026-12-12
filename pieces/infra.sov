@@ -7,7 +7,7 @@
   (summary "Default-deny nftables ruleset that opens only the listed ports; SSH (22/tcp) always stays open.")
   (in (allow (list (record (port int) (proto string) (comment string)))))
   (out (resources (list resource)))
-  (needs "fs.write:etc/nftables.conf")
+  (needs "fs.write:etc/nftables.conf" "pkg.install:nftables" "service.manage:nftables")
   (impl
     (let ((valid (filter (fn ((r (record (port int) (proto string) (comment string))))
                            (and (or (= (get r proto) "tcp") (= (get r proto) "udp")) (and (> (get r port) 0) (< (get r port) 65536)))) allow))
@@ -16,7 +16,9 @@
       (record (resources (list (file "etc/nftables.conf"
         (concat "#!/usr/sbin/nft -f\n# rendered by sov from the system graph\nflush ruleset\ntable inet filter {\n  chain input {\n    type filter hook input priority 0; policy drop;\n"
                 "    ct state established,related accept\n    iif lo accept\n    meta l4proto { icmp, ipv6-icmp } accept\n    tcp dport 22 accept comment \"ssh (always open)\"\n"
-                (join "" rules) "  }\n  chain forward { type filter hook forward priority 0; policy drop; }\n  chain output { type filter hook output priority 0; policy accept; }\n}\n")))))))
+                (join "" rules) "  }\n  chain forward { type filter hook forward priority 0; policy drop; }\n  chain output { type filter hook output priority 0; policy accept; }\n}\n"))
+        (package "nftables")
+        (service "nftables" (list "etc/nftables.conf")))))))
   (invariant "ssh is never locked out" (contains (res-content (nth-or resources 0 (file "" ""))) "tcp dport 22 accept"))
   (invariant "default deny" (contains (res-content (nth-or resources 0 (file "" ""))) "policy drop"))
   (test "opens valid ports only"
@@ -29,7 +31,7 @@
   (summary "Authoritative DNS zone file (RFC 1035 master format) and a Knot DNS configuration serving it.")
   (in (zone string) (serial int) (nameserver string) (records (list (record (name string) (type string) (value string)))))
   (out (resources (list resource)))
-  (needs "fs.write:etc/knot/**")
+  (needs "fs.write:etc/knot/**" "pkg.install:knot" "service.manage:knot")
   (impl
     (let ((line (fn ((r (record (name string) (type string) (value string))))
                   (concat (get r name) "\t3600\tIN\t" (upper (get r type)) "\t" (get r value) "\n"))))
@@ -38,7 +40,9 @@
           (concat "$ORIGIN " zone ".\n$TTL 3600\n@\t3600\tIN\tSOA\t" nameserver ". hostmaster." zone ". " (int->str serial) " 3600 900 1209600 300\n"
                   "@\t3600\tIN\tNS\t" nameserver ".\n" (join "" (map line records))))
         (file "etc/knot/knot.conf"
-          (concat "server:\n  listen: 0.0.0.0@53\n  listen: ::@53\nzone:\n  - domain: " zone "\n    file: /etc/knot/zones/" zone ".zone\n    semantic-checks: on\n")))))))
+          (concat "server:\n  listen: 0.0.0.0@53\n  listen: ::@53\nzone:\n  - domain: " zone "\n    file: /etc/knot/zones/" zone ".zone\n    semantic-checks: on\n"))
+        (package "knot")
+        (service "knot" (list "etc/knot/knot.conf" (concat "etc/knot/zones/" zone ".zone"))))))))
   (invariant "zone has an SOA record" (contains (res-content (nth-or resources 0 (file "" ""))) "IN\tSOA\t"))
   (test "renders records"
     (given (zone "example.org") (serial 1) (nameserver "ns1.example.org") (records (list (record (name "www") (type "a") (value "192.0.2.1")))))
@@ -49,10 +53,12 @@
   (summary "Caddyfile for an HTTPS edge: automatic TLS (ACME) per host, serving each site's directory.")
   (in (acme-email string) (sites (list string)))
   (out (resources (list resource)))
-  (needs "fs.write:etc/caddy/Caddyfile")
+  (needs "fs.write:etc/caddy/Caddyfile" "pkg.install:caddy" "service.manage:caddy")
   (impl (record (resources (list (file "etc/caddy/Caddyfile"
     (concat "{\n  email " acme-email "\n}\n"
-      (join "" (map (fn ((h string)) (concat "\n" h " {\n  root * /var/lib/sov/world/www/" h "\n  encode zstd gzip\n  file_server\n  header Strict-Transport-Security \"max-age=31536000\"\n}\n")) sites))))))))
+      (join "" (map (fn ((h string)) (concat "\n" h " {\n  root * /var/www/" h "\n  encode zstd gzip\n  file_server\n  header Strict-Transport-Security \"max-age=31536000\"\n}\n")) sites))))
+    (package "caddy")
+    (service "caddy" (list "etc/caddy/Caddyfile"))))))
   (test "one block per site" (given (acme-email "ops@example.org") (sites (list "a.example.org" "b.example.org")))
     (check (and (contains (res-content (nth-or resources 0 (file "" ""))) "a.example.org {") (contains (res-content (nth-or resources 0 (file "" ""))) "email ops@example.org")))))
 
@@ -85,11 +91,12 @@
   (summary "systemd service and timer that run `sov backup` daily into a backup directory.")
   (in (backup-dir string))
   (out (resources (list resource)))
-  (needs "fs.write:etc/systemd/system/**")
+  (needs "fs.write:etc/systemd/system/**" "service.manage:sov-backup.timer")
   (impl (record (resources (list
     (file "etc/systemd/system/sov-backup.service" (concat "[Unit]\nDescription=sov encrypted backup\n\n[Service]\nType=oneshot\nExecStart=/usr/local/bin/sov backup --home /var/lib/sov --out " backup-dir "/sov-backup.json\n"))
-    (file "etc/systemd/system/sov-backup.timer" "[Unit]\nDescription=daily sov backup\n\n[Timer]\nOnCalendar=daily\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n")))))
-  (test "two units" (given (backup-dir "/srv/backup")) (check (= (len resources) 2))))
+    (file "etc/systemd/system/sov-backup.timer" "[Unit]\nDescription=daily sov backup\n\n[Timer]\nOnCalendar=daily\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n")
+    (service "sov-backup.timer" (list "etc/systemd/system/sov-backup.service" "etc/systemd/system/sov-backup.timer"))))))
+  (test "two units and the timer" (given (backup-dir "/srv/backup")) (check (= (len resources) 3))))
 
 (piece kg/notes
   (version "1.0.0")

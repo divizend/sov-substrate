@@ -34,21 +34,21 @@
 
 (piece web/static-site
   (version "1.0.0")
-  (summary "Publishes pages for one host: writes them to www/<host>/ for an edge server and serves them over HTTP.")
+  (summary "Publishes pages for one host: writes them to /var/www/<host>/ for the edge server and serves them over HTTP.")
   (in (host string) (pages (list (record (path string) (html string)))))
   (out (resources (list resource)))
-  (needs "fs.write:www/**" "http.serve:*")
+  (needs "fs.write:var/www/**" "http.serve:*")
   (impl
     (record (resources
       (flatten (map (fn ((p (record (path string) (html string))))
-                      (let ((file-path (concat "www/" host (if (= (get p path) "/") "/index.html" (get p path)))))
+                      (let ((file-path (concat "var/www/" host (if (= (get p path) "/") "/index.html" (get p path)))))
                         (list (file file-path (get p html))
                               (route host (get p path) "text/html; charset=utf-8" (get p html)))))
                     pages)))))
   (invariant "two resources per page" (= (len resources) (* 2 (len pages))))
   (test "one page"
     (given (host "example.org") (pages (list (record (path "/") (html "<p>x</p>")))))
-    (expect (resources (list (file "www/example.org/index.html" "<p>x</p>")
+    (expect (resources (list (file "var/www/example.org/index.html" "<p>x</p>")
                              (route "example.org" "/" "text/html; charset=utf-8" "<p>x</p>"))))))
 
 (piece web/hello-api
