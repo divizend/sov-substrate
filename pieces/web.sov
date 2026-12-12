@@ -1,0 +1,60 @@
+; Web pieces: pages -> static site files + HTTP routes.
+
+(define html/page "Wraps a title and an HTML body into a complete, escaped HTML5 document."
+  (fn ((title string) (body string))
+    (concat "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">"
+            "<title>" (html-escape title) "</title><style>body{font:16px/1.5 system-ui;max-width:42rem;margin:3rem auto;padding:0 1rem}</style></head>\n<body>"
+            body "</body></html>\n")))
+
+(define text/slug "Lower-cases a title and joins its words with '-' so it can be used in a URL path."
+  (fn ((s string)) (join "-" (filter (fn ((w string)) (not (= w ""))) (split (lower (trim s)) " ")))))
+
+(piece content/pages
+  (version "1.0.0")
+  (summary "Turns notes (title, text) into HTML pages with an index page linking all of them.")
+  (in (site-title string) (notes (list (record (title string) (text string)))))
+  (out (pages (list (record (path string) (html string)))))
+  (impl
+    (let ((page (fn ((n (record (title string) (text string))))
+                  (record (path (concat "/" (text/slug (get n title)) ".html"))
+                          (html (html/page (get n title)
+                                  (concat "<h1>" (html-escape (get n title)) "</h1><p>" (html-escape (get n text)) "</p><p><a href=\"/\">Back</a></p>"))))))
+          (items (map (fn ((n (record (title string) (text string))))
+                        (concat "<li><a href=\"/" (text/slug (get n title)) ".html\">" (html-escape (get n title)) "</a></li>")) notes)))
+      (record (pages (append (list (record (path "/") (html (html/page site-title (concat "<h1>" (html-escape site-title) "</h1><ul>" (join "" items) "</ul>")))))
+                             (map page notes))))))
+  (invariant "one page per note plus an index" (= (len pages) (+ 1 (len notes))))
+  (invariant "every path is absolute" (= (len (filter (fn ((p (record (path string) (html string)))) (starts-with (get p path) "/")) pages)) (len pages)))
+  (test "index links every note"
+    (given (site-title "Home") (notes (list (record (title "Hello World") (text "hi <b>")))))
+    (check (and (= (get (nth-or pages 1 (record (path "") (html ""))) path) "/hello-world.html")
+                (contains (get (nth-or pages 1 (record (path "") (html ""))) html) "hi &lt;b&gt;")))))
+
+(piece web/static-site
+  (version "1.0.0")
+  (summary "Publishes pages for one host: writes them to www/<host>/ for an edge server and serves them over HTTP.")
+  (in (host string) (pages (list (record (path string) (html string)))))
+  (out (resources (list resource)))
+  (needs "fs.write:www/**" "http.serve:*")
+  (impl
+    (record (resources
+      (flatten (map (fn ((p (record (path string) (html string))))
+                      (let ((file-path (concat "www/" host (if (= (get p path) "/") "/index.html" (get p path)))))
+                        (list (file file-path (get p html))
+                              (route host (get p path) "text/html; charset=utf-8" (get p html)))))
+                    pages)))))
+  (invariant "two resources per page" (= (len resources) (* 2 (len pages))))
+  (test "one page"
+    (given (host "example.org") (pages (list (record (path "/") (html "<p>x</p>")))))
+    (expect (resources (list (file "www/example.org/index.html" "<p>x</p>")
+                             (route "example.org" "/" "text/html; charset=utf-8" "<p>x</p>"))))))
+
+(piece web/hello-api
+  (version "1.0.0")
+  (summary "A dynamic JSON endpoint: GET <prefix><name> answers with a greeting, computed by a pure function per request.")
+  (in (host string) (prefix string) (greeting string))
+  (out (resources (list resource)))
+  (needs "http.serve:*")
+  (impl (record (resources (list (handler host prefix
+     (fn ((path string)) (concat "{\"message\":\"" greeting ", " (replace (replace path "\\" "") "\"" "") "\"}")))))))
+  (test "declares one handler" (given (host "h") (prefix "/api/hello/") (greeting "Hi")) (check (= (len resources) 1))))
