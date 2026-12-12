@@ -6,6 +6,6 @@
   "type": "module",
   "bin": { "sov": "bin/sov" },
   "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test test/", "demo": "bash demo/acceptance.sh" },
+  "scripts": { "test": "node --test test/*.test.mjs", "demo": "bash demo/acceptance.sh" },
   "dependencies": {}
 }
