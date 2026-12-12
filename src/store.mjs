@@ -37,7 +37,7 @@ export class Store {
       if (b.endsWith('.json')) yield `sha256:${a}${b.slice(0, -5)}`;
   }
   *objects(type) { for (const h of this.hashes()) { const o = this.get(h); if (!type || o.type === type) yield [h, o]; } }
-  refPath(name) { if (!/^[a-z0-9][a-z0-9._/-]*$/.test(name) || name.includes('..')) throw new Error(`bad ref name ${name}`); return path.join(this.home, 'refs', name + '.json'); }
+  refPath(name) { if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name) || name.includes('..')) throw new Error(`bad ref name ${name}`); return path.join(this.home, 'refs', name + '.json'); }
   getRef(name, dflt = null) { try { return JSON.parse(fs.readFileSync(this.refPath(name), 'utf8')); } catch { return dflt; } }
   setRef(name, value) { writeAtomic(this.refPath(name), JSON.stringify(value, null, 1) + '\n'); }
   // Transitive closure of objects reachable through hash references.

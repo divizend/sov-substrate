@@ -66,8 +66,8 @@ export function plan(home, resources, secrets) {
     const d = DRIVERS[r.json.resource], digest = d.digest(r.json, secrets), m = managed[r.key];
     let observed; try { observed = d.observe(root, r.json, m); } catch (e) { actions.push({ op: 'error', key: r.key, note: e.message }); continue; }
     const base = { key: r.key, kind: r.json.resource, instance: r.instance, piece: r.pieceName, caps: r.caps, digest };
-    if (observed === null) actions.push({ ...base, op: 'create' });
-    else if (digest === 'sealed') actions.push({ ...base, op: 'unknown', note: 'secret is sealed; unlock to compare' });
+    if (digest === 'sealed') actions.push({ ...base, op: 'unknown', note: 'secret not available: set it with sov secret-set, or unlock' });
+    else if (observed === null) actions.push({ ...base, op: 'create' });
     else if (observed !== digest) actions.push({ ...base, op: 'update', note: m && observed !== m.digest ? 'changed outside sov (drift); will be overwritten' : undefined });
     else actions.push({ ...base, op: 'noop' });
   }

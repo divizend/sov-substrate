@@ -2,7 +2,7 @@
 // (or part of one), '**' matches any rest. Authority only ever narrows (attenuation).
 export const ACTIONS = new Set(['fs.write', 'http.serve', 'git.repo', 'net.probe', 'secret.read', 'sov.revise']);
 export function capabilityOk(c) {
-  const m = /^([a-z.]+):([A-Za-z0-9._\-/*@]+)$/.exec(c);
+  const m = /^([a-z.]+):([A-Za-z0-9._\-/*@:]+)$/.exec(c);
   return !!m && ACTIONS.has(m[1]) && !m[2].split('/').includes('..');
 }
 const split = (c) => { const i = c.indexOf(':'); return [c.slice(0, i), c.slice(i + 1)]; };

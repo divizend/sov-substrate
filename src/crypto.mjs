@@ -208,3 +208,4 @@ export function recoverSeed(shareStrs) {
   return seed;
 }
 export const publicIdentity = (id) => ({ did: id.did, encPub: b64u(id.encPub) });
+export { b64u, unb64u } from './canon.mjs';
