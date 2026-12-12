@@ -8,7 +8,7 @@ Measured on 2026-12-12 against nalenz.org/sov commit `1b533a7` (2026-12-11). "He
 | Third-party packages | 14 direct, 172 in `Cargo.lock` | 0 | `package.json` has no dependencies |
 | Toolchain to build | Nix flake, pinned `hydra-compile`, `rete`, Rust | none (Node ≥ 22) | no build step |
 | Runtime size | ~2.5 MB static binary (README) | Node.js runtime (~100 MB) + 0.1 MB source | the reference wins here; Node + OpenSSL are a much larger, if widely audited, TCB |
-| Domain pieces | 51 Hydra files, 2,083 lines | 13 pieces + 2 functions, 182 lines `.sov` | not feature-equivalent: the reference runs a real server |
+| Domain pieces | 51 Hydra files, 2,083 lines | 11 pieces + 2 functions, 189 lines `.sov` | not feature-equivalent: the reference runs a real server |
 | Port typing | strings (`"ssh:HostKey"`) | structural types, checked on every wire, with explanations | `test/security.test.mjs` |
 | Effect authority | ambient (any piece may call `files.*`, `system.*`) | per instance: grants ∩ declared needs, per effect | tests: escalation, undeclared effect |
 | Signatures / identities | none | Ed25519 `did:key`, signed revisions, attestations, delegation, revocation, rotation | |
