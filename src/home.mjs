@@ -33,8 +33,24 @@ export class Home {
     const out = shares ? C.shamirSplit(id.seed, shares, threshold).map(s => C.encodeShare(id.did, threshold, s)) : [];
     return { home: h, identity: id, shares: out };
   }
+  // A host home: unattended key (0600 file, like an SSH host key), owner pinned at enrolment,
+  // host mode on, so the reconciler installs packages and manages services.
+  static hostInit(dir, owner, { root = '/' } = {}) {
+    const h = new Home(dir);
+    if (h.exists()) throw new Error(`${h.dir} is already a sov home`);
+    C.ed25519FromDid(owner);
+    fs.mkdirSync(h.dir, { recursive: true, mode: 0o700 });
+    const id = C.newIdentity();
+    writeAtomic(path.join(h.dir, 'keys/host.key'), id.seed.toString('hex') + '\n', 0o600);
+    h.saveJson('config.json', { version: 1, role: 'host', did: id.did, encPub: C.b64u(id.encPub), owner, root, hostMode: true, backupRecipients: [] });
+    h.saveJson('trust.json', { publishers: {}, requireTests: true });
+    h._id = id;
+    return { home: h, identity: id };
+  }
   unlock(passphrase) {
     if (this._id) return this._id;
+    const hk = path.join(this.dir, 'keys/host.key');
+    if (fs.existsSync(hk)) { this._id = C.identityFromSeed(Buffer.from(fs.readFileSync(hk, 'utf8').trim(), 'hex')); return this._id; }
     if (!passphrase) throw new Error('this operation needs the identity: set SOV_PASSPHRASE');
     const ks = this.json('keys/identity.json');
     this._id = C.identityFromSeed(C.unlockSeed(ks, passphrase));
@@ -137,7 +153,7 @@ export class Home {
   }
 
   // ---------------------------------------------------------------- encrypted subgraph (secrets)
-  recipients() { const c = this.config(); return [{ did: c.did, encPub: c.encPub }, ...(c.backupRecipients || [])]; }
+  recipients() { const c = this.config(); return [{ did: c.did, encPub: c.encPub }, ...(c.backupRecipients || []), ...Object.values(c.hosts || {}).map(h => ({ did: h.did, encPub: h.encPub }))]; }
   sealSecrets(secrets) {
     return this.store.put({ type: 'sov/sealed', content: 'secrets', env: C.sealFor(this.recipients(), Buffer.from(canonical(secrets)), 'sov secrets v1') });
   }

@@ -9,6 +9,7 @@ import { publish, importBundle, search, equivalents } from './commons.mjs';
 import { triples, toNTriples, datalog } from './rdf.mjs';
 import { createServer } from './serve.mjs';
 import { read, parseExpr, evaluate, makeCtx, toJson } from './lang.mjs';
+import { parseTarget, remoteSov, remoteShell, pushBundle, receive, BOOTSTRAP, runtimeTarball } from './host.mjs';
 import * as C from './crypto.mjs';
 import { canonical } from './canon.mjs';
 
@@ -61,6 +62,10 @@ const HELP = `sov — sovereign computational substrate
   restore FILE --home DIR (--shares FILE | --keystore FILE)
   shares --shares N --threshold K     new Shamir recovery shares for this identity
   check                               run monitoring probes, write notifications to the outbox
+  host bootstrap ssh://user@ip        install Node.js (checksum-pinned) and sov on any Linux host, create its identity
+  host add NAME ssh://user@ip         enrol a host (pinned to you); secrets are re-sealed to it
+  push NAME [--dry-run]               send the signed graph; the host verifies it and converges itself
+  host-init --owner DID [--root /]    (on a host) create a host identity pinned to its owner
   rdf [--out FILE]                    export the store as RDF N-Triples
   query 'ATOM' [--rules FILE]         Datalog query, e.g. 'depends(?p, ?d)'
   serve [--port 8080]                 serve declared apps, the commons and the local UI (/.sov/)
@@ -78,7 +83,49 @@ export async function main(argv) {
       out({ home: home.dir, did: r.identity.did, recoveryShares: r.shares, note: r.shares.length ? `store each share separately; any ${opt.threshold} rebuild the identity` : 'no recovery shares requested' }, opt);
       return;
     }
-    case 'whoami': return out(home.config().did, opt);
+    case 'whoami': { const c = home.config(); return opt.json ? out({ did: c.did, encPub: c.encPub, role: c.role || 'owner', owner: c.owner || c.did }, opt) : out(c.did, opt); }
+    case 'host-init': {
+      if (!opt.owner) throw new Error('host-init needs --owner DID (the identity allowed to change this host)');
+      const r = Home.hostInit(home.dir, opt.owner, { root: opt.root || '/' });
+      return out({ home: home.dir, did: r.identity.did, owner: opt.owner, root: opt.root || '/' }, opt);
+    }
+    case 'receive': {
+      let input = ''; for await (const c of process.stdin) input += c;
+      return out(receive(home, JSON.parse(input), { dryRun: !!opt['dry-run'] }), { json: true });
+    }
+    case 'push': {
+      const h = (home.config().hosts || {})[pos[0]]; if (!h) throw new Error(`unknown host ${pos[0]} (sov host add NAME TARGET)`);
+      const r = JSON.parse(remoteSov(parseTarget(h.target), ['receive', ...(opt['dry-run'] ? ['--dry-run'] : [])], JSON.stringify(pushBundle(home))));
+      if (opt.json) return out(r, opt);
+      if (r.dryRun) return console.log(`${pos[0]} would converge to revision ${r.revision}:\n${fmtPlan(r.plan)}`);
+      return console.log(`${pos[0]} verified and applied revision ${r.revision}: ${r.summary.create} created, ${r.summary.update} updated, ${r.summary.delete} deleted, ${r.summary.noop} unchanged${r.done.length ? '\n  ' + r.done.join('\n  ') : ''}`);
+    }
+    case 'host': {
+      const sub = pos.shift(), cfg = home.config();
+      if (sub === 'list') return out(cfg.hosts || {}, { json: true });
+      if (sub === 'bootstrap') {
+        const t = parseTarget(pos[0]);
+        console.log(remoteShell(t, BOOTSTRAP, runtimeTarball(), opt.prefix ? { PREFIX: opt.prefix, BIN: opt.bin || path.join(opt.prefix, 'bin-link') } : {}).trim());
+        const args = ['host-init', '--owner', cfg.did, '--root', opt.root || '/', '--json'];
+        const r = t.kind === 'ssh' ? JSON.parse(remoteSov(t, args)) : JSON.parse(remoteSov(t, args));
+        console.log(`host identity ${r.did} created on ${t.text}, owned by you; next: sov host add NAME ${t.text}`);
+        return;
+      }
+      if (sub === 'add') {
+        const [name, target] = pos, t = parseTarget(target);
+        const info = opt.did ? { did: opt.did, encPub: opt['enc-pub'], role: 'host', owner: cfg.did } : JSON.parse(remoteSov(t, ['whoami', '--json']));
+        if (info.role !== 'host') throw new Error(`${target} is not a sov host`);
+        if (info.owner !== cfg.did) throw new Error(`${target} is pinned to owner ${info.owner}, not to you`);
+        home.saveJson('config.json', { ...cfg, hosts: { ...(cfg.hosts || {}), [name]: { target, did: info.did, encPub: info.encPub } } });
+        const cur = home.current();
+        if (cur?.revision.secrets) {
+          const id = home.unlock(pass());
+          home.commit(id, cur.system, `re-seal secrets for host ${name}`, { secrets: home.sealSecrets(home.openSecrets(id, cur.revision.secrets)) });
+        }
+        return console.log(`added host ${name} (${info.did.slice(0, 28)}…) at ${target}${cur?.revision.secrets ? '; secrets re-sealed so it can read them' : ''}`);
+      }
+      throw new Error('sov host add NAME TARGET | host list | host bootstrap TARGET');
+    }
     case 'add': {
       const res = [];
       for (const f of pos) for (const o of compileSource(fs.readFileSync(f, 'utf8'), home.store)) {
