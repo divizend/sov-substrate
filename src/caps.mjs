@@ -1,6 +1,6 @@
 // Capabilities: "<action>:<pattern>". Patterns are '/'-separated; '*' matches one segment
 // (or part of one), '**' matches any rest. Authority only ever narrows (attenuation).
-export const ACTIONS = new Set(['fs.write', 'http.serve', 'git.repo', 'net.probe', 'secret.read', 'sov.revise']);
+export const ACTIONS = new Set(['fs.write', 'http.serve', 'git.repo', 'net.probe', 'secret.read', 'sov.revise', 'service.manage', 'pkg.install']);
 export function capabilityOk(c) {
   const m = /^([a-z.]+):([A-Za-z0-9._\-/*@:]+)$/.exec(c);
   return !!m && ACTIONS.has(m[1]) && !m[2].split('/').includes('..');
@@ -44,6 +44,12 @@ export function resourceInfo(r) {
       let host = '?'; try { const u = new URL(r.url); if (!/^https?:$/.test(u.protocol)) errs.push('probe URL must be http(s)'); host = u.host; } catch { errs.push(`bad probe URL ${JSON.stringify(r.url)}`); }
       return { key: `probe:${r.name}`, caps: [`net.probe:${host}`], errs };
     }
+    case 'service': {
+      if (!/^[A-Za-z0-9@._-]{1,128}$/.test(r.unit || '') || !/\.(service|timer|socket|path)$|^[A-Za-z0-9@_-]+$/.test(r.unit)) errs.push(`bad unit name ${JSON.stringify(r.unit)}`);
+      for (const f of r.files || []) if (!safeRelPath(f)) errs.push(`unsafe path ${JSON.stringify(f)}`);
+      return { key: `service:${r.unit}`, caps: [`service.manage:${r.unit}`], errs };
+    }
+    case 'package': if (!/^[a-z0-9][a-z0-9.+-]{0,63}$/.test(r.name || '')) errs.push(`bad package name ${JSON.stringify(r.name)}`); return { key: `package:${r.name}`, caps: [`pkg.install:${r.name}`], errs };
   }
   return { key: `unknown:${r.resource}`, caps: [], errs: [`unknown resource kind ${r.resource}`] };
 }

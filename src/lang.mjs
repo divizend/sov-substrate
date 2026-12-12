@@ -94,6 +94,7 @@ const MONO = {
   'file': [[S, S], R], 'dir': [[S], R], 'route': [[S, S, S, S], R], 'handler': [[S, S, fnT([S], S)], R],
   'git-repo': [[S, S], R], 'probe': [[S, S, S], R], 'secret-file': [[S, S], R],
   'res-kind': [[R], S], 'res-path': [[R], S], 'res-content': [[R], S],
+  'service': [[S, { list: S }], R], 'package': [[S], R],
 };
 const GENERIC = new Set(['map', 'filter', 'fold', 'len', 'append', 'flatten', 'nth-or', '=', 'concat', 'sort']);
 export const PRIMS = new Set([...Object.keys(MONO), ...GENERIC]);
@@ -224,6 +225,7 @@ export const LIMITS = { fuel: 1_000_000, maxString: 8 * 1024 * 1024, maxList: 1_
 const RESOURCE_FIELDS = {
   file: ['path', 'content'], dir: ['path'], route: ['host', 'path', 'contentType', 'body'], handler: ['host', 'prefix', 'fn'],
   'git-repo': ['name', 'description'], probe: ['name', 'url', 'expect'], 'secret-file': ['path', 'secret'],
+  service: ['unit', 'files'], package: ['name'],
 };
 const chkInt = (n) => { if (!Number.isSafeInteger(n)) throw new EvalErr('integer overflow'); return n; };
 const htmlEscape = (s) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
