@@ -4,7 +4,7 @@
 The owner's root seed (identity), secrets in the encrypted subgraph, the integrity of the desired state (which system a host converges to), the host's files and services, and the owner's reputation as a publisher.
 
 ## Trust boundaries
-- **Trusted computing base:** Node.js (V8, libuv, OpenSSL) and the runtime modules `canon`, `crypto`, `store`, `lang`, `piece`, `system`, `caps`, `home`, `reconcile`, `commons`, `serve` (about 1,500 lines). The CLI, RDF export and UI are conveniences over these and enforce nothing themselves.
+- **Trusted computing base:** Node.js (V8, libuv, OpenSSL) and the runtime modules `canon`, `crypto`, `store`, `lang`, `piece`, `system`, `caps`, `home`, `reconcile`, `commons`, `serve`, `host`, `hostexec` (about 1,740 lines). The CLI, RDF export and UI are conveniences over these and enforce nothing themselves.
 - **Untrusted:** every piece and function (own, imported, or AI-generated), every bundle, every object read from disk, every HTTP request, every proposal.
 
 ## Threats and mitigations
@@ -25,6 +25,10 @@ The owner's root seed (identity), secrets in the encrypted subgraph, the integri
 | Lost device | Encrypted backup to the owner's key (and optional extra recipients) plus Shamir k-of-n shares of the seed held separately; restore verified in the demo | demo step 10 |
 | Weak passphrase | scrypt (N=2¹⁵, r=8, p=1) keystore; recovery shares do not depend on the passphrase | — |
 | Compromised host | Out of scope for prevention: a root attacker on the host reads the unlocked identity and secrets in memory. sov limits blast radius only by keeping secrets sealed at rest and by signed history making tampering visible elsewhere | — |
+| Host receives a graph from someone else | The host pins its owner's `did:key` at `host-init`; it refuses histories rooted elsewhere, replays below the applied `seq`, a different system name, and any object not matching its hash | `host.test.mjs` |
+| Broken configuration takes a host offline | Files with a validator (nftables, Caddy, Knot, systemd units, sshd) are validated with the real tool on a staged copy; on failure the live file stays and the service is not reloaded | `host.test.mjs` |
+| Enrolment talks to the wrong machine | Enrolment relies on SSH host-key verification (`BatchMode=yes`, the operator's `known_hosts`); a host is only accepted if it reports the operator as its owner | — |
+| Host key theft | A host key only decrypts secrets sealed to that host and cannot sign revisions; remove the host with a new revision and re-seal | — |
 | Admin API abuse | `/.sov/api` answers only loopback; it cannot sign or apply; the public part is read-only and lists only explicitly published pieces | — |
 | AI-generated changes | Same path as human ones: a proposal is a system file; it must validate and is only applied when a key holder signs a revision | demo step 9 |
 

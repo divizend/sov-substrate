@@ -21,6 +21,16 @@ bin/sov apply demo/personal.sov -m "first"     # sign revision 1, reconcile ./.s
 bin/sov serve --port 8080                      # apps by Host header; UI at http://127.0.0.1:8080/.sov/ui
 bin/sov inspect                                # dependency and permission structure
 ```
+## Going live on any provider
+Any Linux machine with systemd that you can reach over SSH works (any VPS, cloud or bare metal):
+```sh
+bin/sov host bootstrap ssh://root@203.0.113.10     # installs Node.js (checksum-pinned) + sov, creates the host identity
+bin/sov host add box ssh://root@203.0.113.10       # enrol it; secrets are re-sealed so it can read them
+bin/sov push box --dry-run                         # what the host would change
+bin/sov push box                                   # the host verifies the signed graph and converges itself
+```
+On the host, packages are installed with its own package manager, configuration files are validated with the real tools (nft, caddy, knotc, systemd-analyze) before they replace the live ones, and services are enabled and reloaded.
+
 Full walkthrough of all ten acceptance criteria: `bash demo/acceptance.sh`. Tests: `node --test test/*.test.mjs`.
 
 ## Documentation
@@ -31,7 +41,7 @@ Full walkthrough of all ten acceptance criteria: `bash demo/acceptance.sh`. Test
 - [docs/LIMITATIONS.md](docs/LIMITATIONS.md)
 
 ## Layout
-`src/` runtime (≈1,900 lines), `pieces/` standard pieces, `demo/` acceptance demo, `test/` tests, `ui/` local interface, `bin/sov` CLI.
+`src/` runtime (≈2,200 lines), `pieces/` standard pieces, `demo/` acceptance demo, `test/` tests, `ui/` local interface, `bin/sov` CLI.
 
 ## Licence
 MIT

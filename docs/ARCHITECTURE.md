@@ -77,3 +77,9 @@ Modules (all in `src/`, no third-party packages): `canon` (JCS, hashing), `crypt
 
 ### ADR-08 AI as an author, never an authority
 AI agents use the same CLI with `--json` (`search`, `show`, `equiv`, `validate`, `propose`). Proposals are unsigned system files; only a key holder's signed revision changes desired state. No component calls an LLM.
+
+### ADR-09 Any provider: a host is a Linux machine reachable over SSH
+*Context:* Julian asked (2026-12-12) that going live must not depend on one provider.
+*Decision:* the only contract with a provider is "a Linux machine with systemd that I can reach over SSH", which every VPS, cloud and bare-metal offer meets. `sov host bootstrap ssh://user@ip` installs Node.js from nodejs.org (version and SHA-256 pinned from the official `SHASUMS256.txt`) if needed, installs git with whatever package manager the distribution has, and streams the sov runtime from the owner's machine, so the host needs no access to any code forge. `sov host-init` creates the host's own identity (an unattended key file, like an SSH host key) pinned to the owner's `did:key`. `sov host add` enrols the host and re-seals secrets to it; `sov push` sends the signed graph, and the host verifies chain, owner and freshness itself before converging.
+*Rejected:* provider API adapters in the core (Hetzner, OVH, AWS …): each needs credentials and drifts with the provider's API, and none is needed to run on a machine. They can be added later as pieces that create machines and then hand over to the same SSH path. Also rejected: pulling from a central server (the host would need an always-on dependency), and shipping a provider-specific image.
+*Consequence:* moving providers is `host bootstrap` + `host add` + `push` on the new machine, then `push` to nothing on the old one; recovery on a fresh machine is the same three steps after `restore`.
