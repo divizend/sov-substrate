@@ -10,6 +10,7 @@ import { triples, toNTriples, datalog } from './rdf.mjs';
 import { createServer } from './serve.mjs';
 import { read, parseExpr, evaluate, makeCtx, toJson } from './lang.mjs';
 import * as C from './crypto.mjs';
+import { canonical } from './canon.mjs';
 
 function parseArgs(argv) {
   const pos = [], opt = {};
@@ -113,8 +114,8 @@ export async function main(argv) {
       }
       const before = cur ? evaluateSystem(cur.system, home.store, { secrets: secretsFor(home, cur.revision, false) }) : { resources: [] };
       const capsB = new Set(cur ? Object.values(cur.system.grants).flat() : []), capsA = new Set(Object.values(sys.grants).flat());
-      const changed = Object.keys({ ...sys.instances, ...(cur?.system.instances || {}) }).filter(id => JSON.stringify(sys.instances[id]) !== JSON.stringify(cur?.system.instances[id]) || JSON.stringify(sys.grants[id]) !== JSON.stringify(cur?.system.grants[id]));
-      const p = evErrors.length ? null : plan(home, ev.resources, null);
+      const changed = Object.keys({ ...sys.instances, ...(cur?.system.instances || {}) }).filter(id => canonical(sys.instances[id] ?? null) !== canonical(cur?.system.instances[id] ?? null) || canonical(sys.grants[id] ?? null) !== canonical(cur?.system.grants[id] ?? null));
+      const p = evErrors.length ? null : plan(home, ev.resources, secretsFor(home, cur?.revision, false));
       const r = { ok: evErrors.length === 0, errors: evErrors, warnings: ev.warnings, changedInstances: changed, unchangedInstances: Object.keys(sys.instances).filter(i => !changed.includes(i)),
         permissions: { added: [...capsA].filter(c => !capsB.has(c)), removed: [...capsB].filter(c => !capsA.has(c)) },
         effects: { before: before.resources?.length || 0, after: ev.resources?.length || 0 }, plan: p };

@@ -6,8 +6,10 @@
             "<title>" (html-escape title) "</title><style>body{font:16px/1.5 system-ui;max-width:42rem;margin:3rem auto;padding:0 1rem}</style></head>\n<body>"
             body "</body></html>\n")))
 
-(define text/slug "Lower-cases a title and joins its words with '-' so it can be used in a URL path."
-  (fn ((s string)) (join "-" (filter (fn ((w string)) (not (= w ""))) (split (lower (trim s)) " ")))))
+(define text/slug "Lower-cases a title, keeps letters and digits, and joins the words with '-' so it can be used in a URL path."
+  (fn ((s string))
+    (join "-" (filter (fn ((w string)) (not (= w "")))
+      (split (join "" (filter (fn ((c string)) (contains "abcdefghijklmnopqrstuvwxyz0123456789 " c)) (split (lower (trim s)) ""))) " ")))))
 
 (piece content/pages
   (version "1.0.0")
