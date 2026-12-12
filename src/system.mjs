@@ -72,8 +72,10 @@ export function validateSystem(sys, store) {
     for (const k of Object.keys(inst.config)) if (!(k in p.inputs)) E(`${id}.${k}`, `${p.name} has no input "${k}"`);
     const grants = sys.grants[id] || [];
     for (const g of grants) if (!capabilityOk(g)) E(id, `bad capability "${g}"`);
-    for (const n of p.needs) if (!coveredBy(grants, n)) E(id, `${p.name} needs capability "${n}" which is not granted to ${id}`);
-    for (const g of grants) if (!p.needs.some(n => covers(g, n) || covers(n, g))) warnings.push({ where: id, message: `grant "${g}" is not needed by ${p.name} (least privilege: remove it)` });
+    // Needs are the piece's upper bound, grants the system's decision; effective authority is
+    // their intersection, enforced per effect during evaluation.
+    for (const n of p.needs) if (!grants.some(g => g.split(':')[0] === n.split(':')[0])) warnings.push({ where: id, message: `${p.name} may need "${n}" but ${id} has no ${n.split(':')[0]} grant; its effects will be refused` });
+    for (const g of grants) if (!g.startsWith('secret.read:') && !p.needs.some(n => covers(n, g))) warnings.push({ where: id, message: `grant "${g}" exceeds what ${p.name} declares (least privilege: narrow or remove it)` });
     for (const s of Object.values(inst.secrets || {})) if (!grants.some(g => covers(g, `secret.read:${s}`))) E(id, `reads secret "${s}" without a secret.read:${s} grant`);
   }
   for (const id of Object.keys(sys.grants)) if (!sys.instances[id]) E(id, 'grant for unknown instance');

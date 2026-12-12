@@ -93,6 +93,7 @@ const MONO = {
   'lower': [[S], S], 'upper': [[S], S], 'trim': [[S], S], 'html-escape': [[S], S], 'range': [[I, I], { list: I }],
   'file': [[S, S], R], 'dir': [[S], R], 'route': [[S, S, S, S], R], 'handler': [[S, S, fnT([S], S)], R],
   'git-repo': [[S, S], R], 'probe': [[S, S, S], R], 'secret-file': [[S, S], R],
+  'res-kind': [[R], S], 'res-path': [[R], S], 'res-content': [[R], S],
 };
 const GENERIC = new Set(['map', 'filter', 'fold', 'len', 'append', 'flatten', 'nth-or', '=', 'concat', 'sort']);
 export const PRIMS = new Set([...Object.keys(MONO), ...GENERIC]);
@@ -291,10 +292,12 @@ function prim(p, a, ctx) {
     case 'append': return bound(Object.freeze([...a[0], ...a[1]]));
     case 'flatten': return bound(Object.freeze(a[0].flat()));
     case 'nth-or': return a[1] >= 0 && a[1] < a[0].length ? a[0][a[1]] : a[2];
+    case 'res-kind': return a[0].kind;
+    case 'res-path': { const f = a[0].fields; return f.path ?? (f.host !== undefined ? f.host + (f.path ?? f.prefix) : f.name ?? ''); }
+    case 'res-content': { const f = a[0].fields; return typeof f.content === 'string' ? f.content : typeof f.body === 'string' ? f.body : typeof f.description === 'string' ? f.description : ''; }
   }
   if (RESOURCE_FIELDS[p]) {
     const names = RESOURCE_FIELDS[p], f = {}; names.forEach((n, i) => { f[n] = a[i]; });
-    if (p === 'probe') f.expect = a[2];
     return new Res(p, f);
   }
   throw new EvalErr(`unknown primitive ${p}`);
