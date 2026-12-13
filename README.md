@@ -1,5 +1,11 @@
 # sov-substrate
 
+**New here and not technical?** Read [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md): one line to paste, two questions, and your own website is running. On a Mac or Linux computer:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/divizend/sov-substrate/main/install.sh | sh
+```
+
 A sovereign computational substrate: one typed, content-addressed, signed graph that defines components ("pieces"), their composition into systems, their permissions, their secrets and the infrastructure they produce, plus a small runtime that validates that graph and reconciles the world with it. It builds on the ideas of [nalenz.org/sov](https://tangled.org/nalenz.org/sov) and addresses the limitations listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - **Pieces** are pure functions in a small total language with typed input and output ports, declared capabilities, contracts and tests. Identity is the SHA-256 of their canonical form.
@@ -33,7 +39,11 @@ On the host, packages are installed with its own package manager, configuration 
 
 Full walkthrough of all ten acceptance criteria: `bash demo/acceptance.sh`. Tests: `node --test test/*.test.mjs`.
 
+## Hydra
+Pieces can be written in the textual Hydra syntax used by [nalenz.org/sov](https://tangled.org/nalenz.org/sov) as well as in sov's own s-expression syntax: `sov add file.hydra`. The project's website is such a piece ([website/site.hydra](website/site.hydra)); `sov site --host example.org` serves it. See ADR-10 for what is supported.
+
 ## Documentation
+- [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md): plain-language start
 - [docs/SPEC.md](docs/SPEC.md): formal model (objects, language, typing, evaluation, composition, capabilities, state layers, revisions, reconciliation, secrets, commons)
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): study of the reference, design, decisions and rejected alternatives
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)
@@ -41,7 +51,7 @@ Full walkthrough of all ten acceptance criteria: `bash demo/acceptance.sh`. Test
 - [docs/LIMITATIONS.md](docs/LIMITATIONS.md)
 
 ## Layout
-`src/` runtime (≈2,200 lines), `pieces/` standard pieces, `demo/` acceptance demo, `test/` tests, `ui/` local interface, `bin/sov` CLI.
+`src/` runtime (≈2,450 lines), `website/` the project website as a Hydra piece, `pieces/` standard pieces, `demo/` acceptance demo, `test/` tests, `ui/` local interface, `bin/sov` CLI.
 
 ## Licence
 MIT

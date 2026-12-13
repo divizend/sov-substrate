@@ -29,14 +29,14 @@
 <main>
   <section id="graph"></section>
   <aside>
-    <div class="tabs"><button data-t="inspect" class="on">Inspect</button><button data-t="plan">Plan</button><button data-t="history">History</button><button data-t="search">Search</button><button data-t="propose">Propose</button></div>
+    <div class="tabs"><button data-t="welcome" class="on">Welcome</button><button data-t="inspect">Blocks</button><button data-t="plan">What will change</button><button data-t="history">History</button><button data-t="search">Find blocks</button><button data-t="propose">Try a change</button></div>
     <div id="panel"></div>
   </aside>
 </main>
 <script>
 const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' })[c]);
 const api = (p, o) => fetch('/.sov/api/' + p, o).then(r => r.json());
-let state = null, sel = null, tab = 'inspect';
+let state = null, sel = null, tab = 'welcome';
 
 async function load() {
   state = await api('state');
@@ -75,6 +75,14 @@ function drawGraph() {
 async function render() {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
   const P = $('#panel');
+  if (tab === 'welcome') {
+    const sites = [...new Set(state.resources.filter(r => r.key.startsWith('route:')).map(r => r.key.slice(6).split('/')[0]))];
+    P.innerHTML = `<h2>Welcome</h2><p>This is your control panel. On the left you see your <b>building blocks</b>: each box does one job, and the lines show how they pass things to each other.</p>
+      <p><b>Your website${sites.length > 1 ? 's' : ''}:</b> ${sites.map(h => `<a href="http://${esc(h)}${location.port ? ':' + location.port : ''}/" target="_blank">${esc(h)}</a>`).join(', ') || 'none yet'}</p>
+      <h2>What you can do here</h2><ul><li><b>Blocks:</b> click a box to see what it does and what it is allowed to do.</li><li><b>What will change:</b> everything sov would set up or change, before it happens.</li><li><b>History:</b> every saved version of your setup, each signed by you.</li><li><b>Find blocks:</b> look for building blocks by what they do.</li><li><b>Try a change:</b> paste a changed setup and see its effects without applying it.</li></ul>
+      <h2>Keep it safe</h2><p>Print your recovery sheet (sov-recovery-sheet.html in your home folder) if you have not yet. Make a backup any time with <code>sov backup --out my-backup.json</code>.</p>`;
+    return;
+  }
   if (tab === 'inspect') {
     if (!sel) { P.innerHTML = `<h2>System</h2><p>${state.inspect.instances.length} instances, ${state.inspect.wires.length} wires, ${state.resources.length} effects. Select a node to see its interface, code, permissions and effects.</p>
       <h2>Problems</h2>${(state.errors || []).length ? '<ul>' + state.errors.map(e => `<li class="bad">${esc(e.where)}: ${esc(e.message)}</li>`).join('') + '</ul>' : '<p class="ok">none</p>'}
