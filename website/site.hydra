@@ -1,0 +1,94 @@
+## The sov website, defined as a Hydra piece of sov itself.
+## `sov site` compiles this module, composes it into a system with a signed revision and serves it.
+module sov.website
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.logic as logic
+import hydra.core.lib.equality as equality
+import sov.effects as effects
+
+term pieceId : string = "site/sov-website"
+term title : string = "sov website"
+term summary : string = "The sov website: what sov is in plain words, how to start, and how it works."
+term version : string = "1.0.0"
+term needs : list<string> = ["http.serve:*"]
+
+term repo : string = "https://github.com/divizend/sov-substrate"
+term install : string = "curl -fsSL https://raw.githubusercontent.com/divizend/sov-substrate/main/install.sh | sh"
+
+term style : string = strings.concat [
+  ":root{--fg:#1d1d1f;--muted:#5f6368;--bg:#fbfaf8;--accent:#2f6f5e;--card:#fff;--line:#e3e0d9}",
+  "@media (prefers-color-scheme:dark){:root{--fg:#ececec;--muted:#a0a0a6;--bg:#151516;--accent:#6cc2a8;--card:#1e1e20;--line:#333}}",
+  "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.6 system-ui,sans-serif}",
+  "header,main,footer{max-width:46rem;margin:0 auto;padding:0 1.2rem}header{display:flex;gap:1.2rem;align-items:center;padding-top:1.2rem;flex-wrap:wrap}",
+  ".brand{font-weight:700;font-size:1.3rem;margin-right:auto;text-decoration:none;color:var(--fg)}nav a{color:var(--muted);text-decoration:none}nav a[aria-current]{color:var(--accent);font-weight:600}",
+  "h1{font-size:2.1rem;line-height:1.2;margin:2.2rem 0 .6rem}h2{margin-top:2rem}a{color:var(--accent)}.lead{font-size:1.2rem;color:var(--muted)}",
+  ".card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem 1.2rem;margin:1rem 0}",
+  "code,pre{font-family:ui-monospace,monospace;font-size:.85em}pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.8rem;overflow-x:auto;white-space:pre-wrap;word-break:break-all}",
+  "ol li,ul li{margin:.4rem 0}footer{color:var(--muted);font-size:.85rem;margin-top:3rem;padding-bottom:2rem;border-top:1px solid var(--line);padding-top:1rem}"]
+
+term link : string → string → string → string = λcurrent.λhref.λlabel.
+  strings.concat ["<a href=\"", href, "\"", logic.ifElse (equality.equal href current) " aria-current=\"page\"" "", ">", label, "</a>"]
+
+term layout : string → string → string → string = λcurrent.λheading.λbody.
+  strings.concat [
+    "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
+    "<title>", effects.htmlEscape heading, " · sov</title><style>", sov.website.style, "</style></head><body>",
+    "<header><a class=\"brand\" href=\"/\">sov</a><nav>",
+    sov.website.link current "/" "Home", " ", sov.website.link current "/start" "Get started", " ", sov.website.link current "/how" "How it works", " ",
+    "<a href=\"", sov.website.repo, "\">Source</a></nav></header><main>",
+    body,
+    "</main><footer>This website is itself part of sov. It is written as a Hydra piece in <a href=\"", sov.website.repo, "/blob/main/website/site.hydra\">website/site.hydra</a>, checked like every other piece, and served by sov.</footer></body></html>\n"]
+
+term home : string = strings.concat [
+  "<h1>Your own corner of the internet, without the headaches</h1>",
+  "<p class=\"lead\">sov sets up and looks after your website, notes and online services on a computer you control. You say what you want; sov checks it and sets it up for you.</p>",
+  "<h2>What you can do with it</h2><ul>",
+  "<li>Put a personal website online.</li>",
+  "<li>Keep your notes and favourite links in one place that belongs to you.</li>",
+  "<li>Get a message on your phone when something stops working.</li>",
+  "<li>Move everything to a new computer, or bring it back after a loss, in a few minutes.</li>",
+  "<li>Use building blocks other people made, and share your own, safely.</li></ul>",
+  "<h2>Why it is different</h2>",
+  "<div class=\"card\"><b>You own it.</b> Everything you set up is written down in one place and signed with a key that only you hold. No company in the middle.</div>",
+  "<div class=\"card\"><b>Nothing breaks by surprise.</b> Before anything changes, sov checks that the pieces fit together and shows you exactly what will change.</div>",
+  "<div class=\"card\"><b>Nothing gets lost.</b> Your backups are locked so only you can open them, and a printed recovery sheet brings everything back even if you lose your computer.</div>",
+  "<div class=\"card\"><b>Safe to share.</b> Each building block can only do what you allow it to do, nothing more.</div>",
+  "<p><a href=\"/start\">Get started in about five minutes →</a></p>"]
+
+term start : string = strings.concat [
+  "<h1>Get started</h1><p class=\"lead\">You need a Mac or a Linux computer and about five minutes. You do not need to know anything about servers.</p>",
+  "<ol><li><b>Open the Terminal.</b> On a Mac, press <code>Cmd</code> + <code>Space</code>, type <i>Terminal</i> and press Enter. On Linux, press <code>Ctrl</code> + <code>Alt</code> + <code>T</code>.</li>",
+  "<li><b>Copy this line, paste it into the Terminal and press Enter:</b><pre>", sov.website.install, "</pre></li>",
+  "<li><b>Answer three questions:</b> your name, and a secret sentence (twice). Pick a sentence you can remember, like a line from a song. It protects your key; nobody else ever sees it.</li>",
+  "<li><b>Your browser opens.</b> You see your own website and your control panel. That is it: sov is running.</li>",
+  "<li><b>Print your recovery sheet.</b> sov saves a page with three recovery codes. Print it, cut it into three pieces, and keep them in different places. Any two of them bring everything back.</li></ol>",
+  "<h2>Next time</h2><p>Open the Terminal and type <code>sov start</code>. Your control panel opens again.</p>",
+  "<h2>Putting it online</h2><p>When you want your website reachable by others, rent a small server from any hosting company you like (they all work), then follow the steps in your control panel under <i>Put it online</i>. sov installs everything it needs there and keeps it up to date.</p>",
+  "<h2>Windows</h2><p>Windows support is not ready yet. For now, please use a Mac or a Linux computer.</p>"]
+
+term how : string = strings.concat [
+  "<h1>How it works</h1><p class=\"lead\">In plain words first. The technical names are in brackets, for when you meet them elsewhere.</p>",
+  "<h2>Building blocks <small>(pieces)</small></h2><p>Each block does one job: make a web page, set up a firewall, send a notification. Blocks have labelled inputs and outputs, like plugs, and only fit together when the labels match <small>(typed ports)</small>.</p>",
+  "<h2>Your setup <small>(system)</small></h2><p>You connect blocks into your setup. sov checks the connections, runs each block's own tests and shows you what will change before it changes anything <small>(validation and plan)</small>.</p>",
+  "<h2>Permissions <small>(capabilities)</small></h2><p>A block can only do what you allowed: write in its own folder, answer for one web address. If it tries anything else, sov refuses.</p>",
+  "<h2>Your key <small>(signature, did:key)</small></h2><p>Every change to your setup is signed with your key. Your servers only accept changes signed by you, so nobody else can change them, and nobody can quietly bring back an old version.</p>",
+  "<h2>Secrets <small>(encrypted subgraph)</small></h2><p>Passwords and private addresses are stored locked. Only you and your own servers can unlock them.</p>",
+  "<h2>Backups and recovery <small>(encrypted backup, Shamir secret sharing)</small></h2><p>Backups are locked to your key. Your key itself is split into recovery codes: any two of three rebuild it.</p>",
+  "<h2>Sharing <small>(signed bundles)</small></h2><p>You can publish a block and use other people's. A block from someone else is only accepted after its signature, your trust settings and its tests all check out.</p>",
+  "<h2>Any server, any provider</h2><p>sov needs nothing special from a hosting company: any Linux server you can log into works, so you can move whenever you like.</p>",
+  "<h2>For developers</h2><p>The formal model, architecture decisions, threat model and a measured comparison with the original sov are in the <a href=\"", sov.website.repo, "/tree/main/docs\">docs folder</a>. This page is <a href=\"", sov.website.repo, "/blob/main/website/site.hydra\">a Hydra module</a>.</p>"]
+
+term page : string → string → string → string → resource = λhost.λpath.λheading.λbody.
+  effects.route host path "text/html; charset=utf-8" (sov.website.layout path heading body)
+
+term main : string → list<resource> = λhost.
+  [ sov.website.page host "/" "Your own corner of the internet" sov.website.home,
+    sov.website.page host "/start" "Get started" sov.website.start,
+    sov.website.page host "/how" "How it works" sov.website.how,
+    effects.route host "/health" "application/json" "{\"ok\":true}" ]
+
+term test_four_routes : boolean = equality.equal (lists.length (sov.website.main "example.org")) 4
+term test_pages_are_html : boolean = strings.startsWith "<!doctype html>" (sov.website.layout "/" "x" "y")
+term test_current_page_marked : boolean = strings.startsWith "<a href=\"/start\" aria-current" (sov.website.link "/start" "/start" "Get started")

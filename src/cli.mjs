@@ -1,5 +1,7 @@
 // sov command line. Every command works offline; none needs an AI or a central service.
 import fs from 'node:fs';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Home } from './home.mjs';
 import { compileSource, runTests, describePiece, names, resolver } from './piece.mjs';
@@ -321,6 +323,24 @@ export async function main(argv) {
     }
     case 'rdf': { const nt = toNTriples(triples(home.store)); if (opt.out) { fs.writeFileSync(opt.out, nt); return console.log(`${nt.split('\n').length - 1} triples → ${opt.out}`); } return process.stdout.write(nt); }
     case 'query': return out(datalog(triples(home.store), opt.rules ? fs.readFileSync(opt.rules, 'utf8') : '', pos[0]), { json: true });
+    case 'site': {
+      // The sov website: website/site.hydra composed into a one-piece system, signed, applied and served.
+      const hosts = String(opt.host || process.env.SOV_SITE_HOSTS || 'localhost').split(',').map(x => x.trim()).filter(Boolean);
+      const dir = opt.home || process.env.SOV_HOME || fs.mkdtempSync(path.join(os.tmpdir(), 'sov-site-'));
+      const h = new Home(dir);
+      const id = h.exists() ? h.unlock(pass()) : Home.init(dir, pass() || C.b64u(C.randomBytes(24))).identity;
+      const siteSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'website', 'site.hydra'), 'utf8');
+      compileHydra(siteSrc, h.store);
+      const src = `(system sov-website ${hosts.map((x, i) => `(use site-${i} site/sov-website (set host ${JSON.stringify(x)}))`).join(' ')} ${hosts.map((x, i) => `(grant site-${i} ${JSON.stringify('http.serve:' + x)})`).join(' ')})`;
+      const sys = compileSystem(src, h.store, valueEvaluator(h.store));
+      const ev = evaluateSystem(sys, h.store); if (!ev.ok) throw new Error('website does not evaluate: ' + ev.errors.map(e => e.message).join('; '));
+      if (h.store.put(sys) !== h.current()?.revision.system) h.commit(id, sys, 'website from website/site.hydra');
+      const cur = h.current(); apply(h, ev.resources, cur.hash, {});
+      const port = +opt.port || 8080, bind = opt.bind || '127.0.0.1', server = createServer(h, {});
+      await new Promise(r => server.listen(port, bind, r));
+      console.log(`sov website (revision ${cur.revision.seq}, ${cur.hash.slice(0, 19)}…) on http://${bind}:${port} for ${hosts.join(', ')}`);
+      return new Promise(() => {});
+    }
     case 'serve': {
       const cur = home.current();
       const secrets = cur?.revision.secrets && pass() ? home.openSecrets(home.unlock(pass()), cur.revision.secrets) : null;

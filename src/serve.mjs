@@ -43,6 +43,7 @@ export function createServer(home, { secrets = null } = {}) {
     try {
       const url = new URL(req.url, 'http://x'), host = (req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
       const p = url.pathname;
+      if (p === '/.sov/health') return json(res, { ok: true, revision: home.head()?.revision || null });
       if (p.startsWith('/.sov/commons/')) {
         const pub = home.store.getRef('published', {});
         if (p === '/.sov/commons/index') return json(res, Object.entries(pub).map(([name, v]) => ({ name, ...v })));
