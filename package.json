@@ -1,0 +1,11 @@
+{
+  "name": "sov-substrate",
+  "version": "0.1.0",
+  "description": "Sovereign computational substrate: one signed, content-addressed, typed graph for pieces, systems, capabilities and infrastructure.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "sov": "bin/sov" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test \"test/*.test.mjs\"", "demo": "bash demo/acceptance.sh" },
+  "dependencies": {}
+}

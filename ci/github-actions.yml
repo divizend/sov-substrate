@@ -1,0 +1,70 @@
+# GitHub Actions workflow. To enable it, move this file to .github/workflows/ci.yml
+# (adding workflow files needs a token with the "workflow" scope).
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --test "test/*.test.mjs"
+      - if: runner.os != 'Windows'
+        run: bash demo/acceptance.sh
+  windows-installer:
+    # The real Windows path for a new user: install.ps1, then the sov command.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.ps1 (private Node.js download, checksum, sov.cmd, user PATH)
+        shell: pwsh
+        env:
+          SOV_SOURCE: https://codeload.github.com/${{ github.repository }}/zip/${{ github.sha }}
+          SOV_NO_START: '1'
+        run: |
+          Remove-Item Env:\Path -ErrorAction SilentlyContinue; $env:Path = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+          ./install.ps1
+      - name: use it like a new user
+        shell: cmd
+        env:
+          SOV_NAME: Ada
+          SOV_PASSPHRASE: a long secret sentence
+        run: |
+          call "%LOCALAPPDATA%\sov\bin\sov.cmd" help
+          call "%LOCALAPPDATA%\sov\bin\sov.cmd" --home "%RUNNER_TEMP%\h" init
+          call "%LOCALAPPDATA%\sov\bin\sov.cmd" --home "%RUNNER_TEMP%\h" add pieces\web.sov pieces\infra.sov
+          call "%LOCALAPPDATA%\sov\bin\sov.cmd" --home "%RUNNER_TEMP%\h" site --help
+  image:
+    # The website image, published to GitHub's registry from main only.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/divizend/sov-substrate:${{ github.sha }}
+            ghcr.io/divizend/sov-substrate:latest
