@@ -92,6 +92,7 @@ export function validatePiece(p, store) {
     catch (e) { errs.push(`invariant "${inv.name}": ${e.message}`); }
   }
   for (const t of p.tests) {
+    if (t.closed) { try { if (typeOf(t.check, {}, resolve) !== 'bool') errs.push(`test "${t.name}": must be bool`); } catch (e) { errs.push(`test "${t.name}": ${e.message}`); } continue; }
     for (const [k, v] of Object.entries(t.given || {})) { if (!p.inputs[k]) errs.push(`test "${t.name}": unknown input ${k}`); else { const m = checkJson(p.inputs[k], v, k); if (m) errs.push(`test "${t.name}": ${m}`); } }
     for (const k of Object.keys(p.inputs)) if (!(k in (t.given || {}))) errs.push(`test "${t.name}": missing input ${k}`);
     if (t.check) { try { if (typeOf(t.check, both, resolve) !== 'bool') errs.push(`test "${t.name}": check must be bool`); } catch (e) { errs.push(`test "${t.name}": ${e.message}`); } }
@@ -119,6 +120,7 @@ const isRuntime = (v) => v instanceof Rec || (Array.isArray(v) && Object.isFroze
 export function runTests(p, store) {
   return p.tests.map(t => {
     try {
+      if (t.closed) return evaluate(t.check, {}, makeCtx({ resolve: resolver(store) })) === true ? { name: t.name, ok: true } : { name: t.name, ok: false, message: 'check failed' };
       const given = {}; for (const [k, ty] of Object.entries(p.inputs)) given[k] = fromJson(ty, t.given[k]);
       const { outputs } = runPiece(p, given, store);
       if (t.expect) for (const [k, v] of Object.entries(t.expect)) {

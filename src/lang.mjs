@@ -166,7 +166,10 @@ export function typeOf(e, env = {}, resolve = () => fail('no references allowed 
   if ('lit' in e) return typeof e.lit === 'number' ? I : typeof e.lit === 'boolean' ? B : S;
   if ('var' in e) { if (!(e.var in env)) fail(`unbound name "${e.var}"`); return env[e.var]; }
   if ('ref' in e) return resolve(e.ref).type;
-  if ('fn' in e) { const en = { ...env }; for (const [n, t] of e.fn) en[n] = t; return fnT(e.fn.map(p => p[1]), T(e.body, en)); }
+  if ('fn' in e) {
+    const untyped = e.fn.find(p => p[1] == null); if (untyped) fail(`cannot infer the type of parameter ${untyped[0]}; give it a type`);
+    const en = { ...env }; for (const [n, t] of e.fn) en[n] = t; return fnT(e.fn.map(p => p[1]), T(e.body, en));
+  }
   if ('let' in e) { const en = { ...env }; for (const [n, x] of e.let) en[n] = T(x, en); return T(e.body, en); }
   if ('if' in e) {
     const c = T(e.if[0]); if (c !== B) fail(`if condition: expected bool but got ${typeStr(c)}`);
@@ -190,6 +193,10 @@ export function typeOf(e, env = {}, resolve = () => fail('no references allowed 
     return f.fn.ret;
   }
   if ('prim' in e) {
+    // Untyped λ arguments of list primitives (from Hydra) get their types from the list.
+    const lam = e.args[0]?.fn && e.args[0].fn.some(q => q[1] == null) ? e.args[0] : null;
+    if (lam && ['map', 'filter', 'sort'].includes(e.prim) && e.args.length === 2) { const lt = T(e.args[1]); if (lt.list && lam.fn.length === 1) lam.fn[0][1] = lt.list; }
+    if (lam && e.prim === 'fold' && e.args.length === 3) { const z = T(e.args[1]), lt = T(e.args[2]); if (lt.list && lam.fn.length === 2) { lam.fn[0][1] = z; lam.fn[1][1] = lt.list; } }
     const p = e.prim, ts = e.args.map(x => T(x));
     const need = (n) => { if (ts.length !== n) fail(`${p} expects ${n} argument(s), got ${ts.length}`); };
     const listArg = (i) => { if (!ts[i].list) fail(`${p} argument ${i + 1}: expected a list but got ${typeStr(ts[i])}`); return ts[i].list; };

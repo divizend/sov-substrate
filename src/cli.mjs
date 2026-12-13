@@ -9,6 +9,7 @@ import { publish, importBundle, search, equivalents } from './commons.mjs';
 import { triples, toNTriples, datalog } from './rdf.mjs';
 import { createServer } from './serve.mjs';
 import { read, parseExpr, evaluate, makeCtx, toJson } from './lang.mjs';
+import { compileHydra } from './hydra.mjs';
 import { parseTarget, remoteSov, remoteShell, pushBundle, receive, BOOTSTRAP, runtimeTarball } from './host.mjs';
 import * as C from './crypto.mjs';
 import { canonical } from './canon.mjs';
@@ -128,7 +129,7 @@ export async function main(argv) {
     }
     case 'add': {
       const res = [];
-      for (const f of pos) for (const o of compileSource(fs.readFileSync(f, 'utf8'), home.store)) {
+      for (const f of pos) for (const o of (f.endsWith('.hydra') ? compileHydra : compileSource)(fs.readFileSync(f, 'utf8'), home.store)) {
         const tests = o.kind === 'sov/piece' ? runTests(home.store.get(o.hash), home.store) : [];
         res.push({ ...o, tests: tests.length ? `${tests.filter(t => t.ok).length}/${tests.length} passed` : undefined, failures: tests.filter(t => !t.ok) });
       }
