@@ -38,4 +38,4 @@ printf '#!/bin/sh\nexec "%s" "%s/sov/bin/sov" "$@"\n' "$NODE" "$APP" > "$BIN/sov
 case ":$PATH:" in *":$BIN:"*) ;; *) for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.profile"; do [ -f "$rc" ] && ! grep -q '.local/bin' "$rc" && printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$rc"; done ;; esac
 
 say "sov is installed. Starting it now…"
-if [ -r /dev/tty ]; then exec "$BIN/sov" start < /dev/tty; else exec "$BIN/sov" start; fi
+if ( : < /dev/tty ) 2>/dev/null; then exec "$BIN/sov" start < /dev/tty; else exec "$BIN/sov" start; fi
