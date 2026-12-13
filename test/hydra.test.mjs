@@ -55,7 +55,7 @@ test('sov start (non-interactive) creates a home, a recovery sheet with 3 workin
   const sheet = fs.readFileSync(path.join(dir, 'sov-recovery-sheet.html'), 'utf8');
   const codes = [...sheet.matchAll(/sov-share:[^<\s]+/g)].map(m => m[0]);
   assert.equal(codes.length, 3);
-  assert.equal(fs.statSync(path.join(dir, 'sov-recovery-sheet.html')).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, 'sov-recovery-sheet.html')).mode & 0o777, 0o600);
   assert.match(fs.readFileSync(path.join(dir, '.sov/world/var/www/localhost/index.html'), 'utf8'), /Ada&#39;s place/);
   const { recoverSeed, identityFromSeed } = await import('../src/crypto.mjs');
   assert.equal(identityFromSeed(recoverSeed([codes[2], codes[0]])).did, new Home(path.join(dir, '.sov')).config().did);
@@ -71,4 +71,22 @@ test('sov site serves the website and a health check', async () => {
     assert.equal((await get(port, '/', 'other.example')).status, 404);
     assert.equal((await (await fetch(`http://127.0.0.1:${port}/.sov/health`)).json()).ok, true);
   } finally { p.kill(); }
+});
+
+test('the same source gives the same object ids with Windows (CRLF) and Unix (LF) line endings', async () => {
+  const { compileSource } = await import('../src/piece.mjs');
+  const src = fs.readFileSync(new URL('../pieces/web.sov', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const a = compileSource(src, new Store(tmp())).map(o => o.hash), b = compileSource(src.replace(/\n/g, '\r\n'), new Store(tmp())).map(o => o.hash);
+  assert.deepEqual(a, b);
+  const h = fs.readFileSync(new URL('../website/site.hydra', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.deepEqual(compileHydra(h, new Store(tmp())).map(o => o.hash), compileHydra(h.replace(/\n/g, '\r\n'), new Store(tmp())).map(o => o.hash));
+});
+
+test('the runtime archive for hosts is built in Node and unpacks with a standard tar', { skip: process.platform === 'win32' && 'uses the system tar to check the archive' }, async () => {
+  const { runtimeTarball } = await import('../src/host.mjs');
+  const { spawnSync } = await import('node:child_process');
+  const dir = tmp(); fs.writeFileSync(path.join(dir, 'rt.tgz'), runtimeTarball());
+  assert.equal(spawnSync('tar', ['-xzf', 'rt.tgz'], { cwd: dir }).status, 0);
+  assert.ok(fs.existsSync(path.join(dir, 'website/site.hydra')) && fs.existsSync(path.join(dir, 'src/cli.mjs')));
+  assert.equal(fs.statSync(path.join(dir, 'bin/sov')).mode & 0o111, 0o111);
 });

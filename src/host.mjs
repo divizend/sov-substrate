@@ -3,6 +3,7 @@
 // owner, refuses replays, decrypts its secrets with its own key and converges itself.
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hashOf } from './canon.mjs';
@@ -16,8 +17,8 @@ const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 export function parseTarget(t) {
   let m = /^ssh:\/\/([a-z_][a-z0-9_.-]*)@([A-Za-z0-9.:[\]-]+?)(?::(\d{1,5}))?(\/[^\s]*)?$/.exec(t);
   if (m) return { kind: 'ssh', user: m[1], host: m[2].replace(/^\[|\]$/g, ''), port: m[3] || '22', home: m[4] || '/var/lib/sov', text: t };
-  m = /^local:(\/.+)$/.exec(t);
-  if (m) return { kind: 'local', home: m[1], text: t };
+  m = /^local:(.+)$/.exec(t);
+  if (m && (path.isAbsolute(m[1]) || path.win32.isAbsolute(m[1]))) return { kind: 'local', home: m[1], text: t };
   throw new Error(`target must be ssh://user@host[:port][/home] or local:/path (got ${t})`);
 }
 const sshArgs = (t) => ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-p', t.port, `${t.user}@${t.host}`, '--'];
@@ -108,8 +109,26 @@ fi
 mkdir -p "$PREFIX" "$BIN" && tar -xzf - -C "$PREFIX" <&3 && ln -sf "$PREFIX/bin/sov" "$BIN/sov"
 echo "sov installed in $PREFIX, node $(node --version)"
 `;
-export function runtimeTarball() {
-  const r = spawnSync('tar', ['-czf', '-', '-C', REPO, 'bin', 'src', 'ui', 'pieces', 'package.json', 'LICENSE', 'README.md'], { maxBuffer: 64 << 20 });
-  if (r.status !== 0) throw new Error('could not pack the sov runtime');
-  return r.stdout;
+// The runtime as a gzipped ustar archive, written in Node so it works the same from
+// Windows, macOS and Linux (no tar binary needed on the owner's machine).
+export function runtimeTarball(root = REPO, entries = ['bin', 'src', 'ui', 'pieces', 'website', 'package.json', 'LICENSE', 'README.md']) {
+  const blocks = [];
+  const header = (name, size, mode, type) => {
+    const h = Buffer.alloc(512);
+    if (Buffer.byteLength(name) > 100) throw new Error(`path too long for the archive: ${name}`);
+    h.write(name, 0); h.write(mode.toString(8).padStart(7, '0') + '\0', 100); h.write('0000000\0', 108); h.write('0000000\0', 116);
+    h.write(size.toString(8).padStart(11, '0') + '\0', 124); h.write('00000000000\0', 136); h.write('        ', 148); h.write(type, 156);
+    h.write('ustar\0', 257); h.write('00', 263);
+    let sum = 0; for (const b of h) sum += b; h.write(sum.toString(8).padStart(6, '0') + '\0 ', 148);
+    return h;
+  };
+  const add = (rel) => {
+    const abs = path.join(root, ...rel.split('/')), st = fs.statSync(abs);
+    if (st.isDirectory()) { blocks.push(header(rel + '/', 0, 0o755, '5')); for (const f of fs.readdirSync(abs).sort()) add(`${rel}/${f}`); return; }
+    const data = fs.readFileSync(abs), mode = rel.startsWith('bin/') ? 0o755 : 0o644;
+    blocks.push(header(rel, data.length, mode, '0'), data, Buffer.alloc((512 - data.length % 512) % 512));
+  };
+  for (const e of entries) if (fs.existsSync(path.join(root, e))) add(e);
+  blocks.push(Buffer.alloc(1024));
+  return zlib.gzipSync(Buffer.concat(blocks));
 }

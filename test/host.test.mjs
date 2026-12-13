@@ -14,6 +14,7 @@ import { pushBundle, receive, BOOTSTRAP, runtimeTarball, parseTarget, remoteShel
 import { hostOps } from '../src/hostexec.mjs';
 import * as C from '../src/crypto.mjs';
 
+const POSIX = process.platform === 'win32' ? 'hosts are Linux machines; these tests use POSIX shell stubs' : false;
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sov-host-'));
 const PIECES = ['web', 'infra'].map(f => fs.readFileSync(new URL(`../pieces/${f}.sov`, import.meta.url), 'utf8')).join('\n');
 const sysOf = (home, src) => compileSystem(src, home.store, (x) => toJson(evaluate(parseExpr(x, names(home.store)), {}, makeCtx({ resolve: resolver(home.store) }))));
@@ -53,7 +54,7 @@ function setup() {
   return { owner, id, host, root };
 }
 
-test('a host verifies the pushed graph, installs packages, validates configs before installing them, and starts services', () => {
+test('a host verifies the pushed graph, installs packages, validates configs before installing them, and starts services', { skip: POSIX }, () => {
   const { owner, id, host, root } = setup(), st = stubs(), opts = { hostOpts: { host: hostOps(st.env) } };
   owner.commit(id, sysOf(owner, SYSTEM('ops@box.example')), 'genesis', { secrets: owner.sealSecrets({ ntfy: 'https://ntfy.example/t' }) });
   const r = receive(host, pushBundle(owner), opts);
@@ -73,7 +74,7 @@ test('a host verifies the pushed graph, installs packages, validates configs bef
   assert.deepEqual(again.done, []); assert.ok(!st.calls().some(c => c.includes('reload-or-restart')), 'unchanged: nothing reloaded');
 });
 
-test('an invalid configuration is rejected by the real validator and the live file stays', () => {
+test('an invalid configuration is rejected by the real validator and the live file stays', { skip: POSIX }, () => {
   const { owner, id, host, root } = setup(), st = stubs(), opts = { hostOpts: { host: hostOps(st.env) } };
   owner.commit(id, sysOf(owner, SYSTEM('ops@box.example')), 'genesis', { secrets: owner.sealSecrets({ ntfy: 'x' }) });
   receive(host, pushBundle(owner), opts);
@@ -87,7 +88,7 @@ test('an invalid configuration is rejected by the real validator and the live fi
   assert.ok(!fs.existsSync(path.join(root, 'etc/caddy/.sov-staging')), 'staging cleaned up');
 });
 
-test('hosts refuse foreign owners, replays and tampered bundles', () => {
+test('hosts refuse foreign owners, replays and tampered bundles', { skip: POSIX }, () => {
   const { owner, id, host } = setup(), st = stubs(), opts = { hostOpts: { host: hostOps(st.env) } };
   owner.commit(id, sysOf(owner, SYSTEM('a@b.example')), 'one', { secrets: owner.sealSecrets({ ntfy: 'x' }) });
   const old = pushBundle(owner);
@@ -116,7 +117,7 @@ test('CLI over the local transport: enrol, push, converge (no system tools neede
   assert.match(fs.readFileSync(`${dir}/hostroot/var/www/t.example/index.html`, 'utf8'), /<h1>T<\/h1>/);
 });
 
-test('bootstrap script: installs the runtime when Node >= 22 is present (download path not exercised here)', () => {
+test('bootstrap script: installs the runtime when Node >= 22 is present (download path not exercised here)', { skip: POSIX }, () => {
   const prefix = tmp();
   const out = remoteShell(parseTarget('local:' + prefix), BOOTSTRAP, runtimeTarball(), { PREFIX: path.join(prefix, 'opt'), BIN: path.join(prefix, 'bin') });
   assert.match(out, /sov installed/);

@@ -79,11 +79,16 @@ export async function start(opt = {}) {
     say(`\nDone. Your space is set up.\n\nIMPORTANT: your recovery sheet is saved at\n  ${sheet}\nOpen it, print it, and keep the three codes in different places.`);
   }
   if (opt.noServe) return { home };
-  const port = +opt.port || 8080;
-  const server = createServer(home, {});
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
+  // Use 8080, or the next free port if another program already has it.
+  let port = +opt.port || 8080, server;
+  for (let tries = 0; ; tries++, port++) {
+    server = createServer(home, {});
+    try { await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); }); break; }
+    catch (e) { if (e.code !== 'EADDRINUSE' || opt.port || tries >= 20) throw new Error(e.code === 'EADDRINUSE' ? `port ${port} is in use by another program` : e.message); }
+  }
   const site = `http://localhost:${port}/`, panel = `http://localhost:${port}/.sov/ui`;
-  say(`\nsov is running.\n  Your website:       ${site}\n  Your control panel: ${panel}\n\nKeep this window open while you use it. To stop, press Ctrl+C. To start again later, type: sov start\n`);
+  const stopKeys = process.platform === 'win32' ? 'Ctrl+C (or close the window)' : 'Ctrl+C';
+  say(`\nsov is running.\n  Your website:       ${site}\n  Your control panel: ${panel}\n\nKeep this window open while you use it. To stop, press ${stopKeys}. To start again later, type: sov start\n`);
   if (!opt.noBrowser) openBrowser(panel);
   return new Promise(() => {});
 }

@@ -46,7 +46,8 @@ test('path traversal and symlink escapes are refused', () => {
     assert.ok(!ev.ok, p); assert.match(ev.errors.map(e => e.message).join(' '), /unsafe path/);
   }
   const outside = tmp();
-  fs.mkdirSync(home.root, { recursive: true }); fs.symlinkSync(outside, path.join(home.root, 'link'));
+  fs.mkdirSync(home.root, { recursive: true });
+  try { fs.symlinkSync(outside, path.join(home.root, 'link'), 'junction'); } catch (e) { if (process.platform === 'win32') return; throw e; }
   const ev = evaluateSystem(sys(home, `(system s (use w evil/writer (set p "link/x")) (grant w "fs.write:**"))`), home.store);
   assert.ok(ev.ok);
   assert.throws(() => apply(home, ev.resources, 'sha256:' + '0'.repeat(64), {}), /symlink/);
