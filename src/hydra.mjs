@@ -79,7 +79,7 @@ const PRIMS = {
   'strings.concat2': P('concat'), 'strings.cat2': P('concat'), 'strings.length': P('str-len'),
   'strings.intercalate': P('join'), 'strings.unlines': (l) => ({ prim: 'concat', args: [{ prim: 'join', args: [{ lit: '\n' }, l] }, { lit: '\n' }] }),
   'strings.startsWith': (pre, s) => ({ prim: 'starts-with', args: [s, pre] }), 'strings.endsWith': (suf, s) => ({ prim: 'ends-with', args: [s, suf] }),
-  'strings.splitOn': (sep, s) => ({ prim: 'split', args: [s, sep] }), 'strings.toLower': P('lower'), 'strings.toUpper': P('upper'),
+  'strings.null': (s) => ({ prim: '=', args: [s, { lit: '' }] }), 'strings.splitOn': (sep, s) => ({ prim: 'split', args: [s, sep] }), 'strings.toLower': P('lower'), 'strings.toUpper': P('upper'),
   'lists.map': P('map'), 'lists.filter': P('filter'), 'lists.foldl': P('fold'), 'lists.length': P('len'),
   'lists.concat': P('flatten'), 'lists.concat2': P('append'), 'lists.null': (l) => ({ prim: '=', args: [{ prim: 'len', args: [l] }, { lit: 0 }] }),
   'logic.ifElse': (c, a, b) => ({ if: [c, a, b] }), 'logic.and': P('and'), 'logic.or': P('or'), 'logic.not': P('not'),
