@@ -1,7 +1,12 @@
 # sov-substrate
 
-**New here and not technical?** Read [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md): one line to paste, two questions, and your own website is running. On a Mac or Linux computer:
+**New here and not technical?** Read [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md): one line to paste, two questions, and your own website is running.
 
+Windows (PowerShell):
+```powershell
+irm https://raw.githubusercontent.com/divizend/sov-substrate/main/install.ps1 | iex
+```
+Mac or Linux:
 ```sh
 curl -fsSL https://raw.githubusercontent.com/divizend/sov-substrate/main/install.sh | sh
 ```
@@ -14,7 +19,7 @@ A sovereign computational substrate: one typed, content-addressed, signed graph 
 - **The commons** has no centre: signed, self-verifying bundles are imported only after signature, trust-policy, type, contract and test checks.
 - **Recovery**: encrypted backups plus Shamir k-of-n shares of the identity; the demo restores a byte-identical world on a fresh home.
 
-No third-party packages, no build step, no network, no AI needed. Node.js ≥ 22 and git.
+No third-party packages, no build step, no network, no AI needed. Node.js ≥ 22 on Windows, macOS or Linux; servers are any Linux machine.
 
 ## Quick start
 ```sh

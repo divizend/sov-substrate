@@ -16,6 +16,7 @@ term needs : list<string> = ["http.serve:*"]
 
 term repo : string = "https://github.com/divizend/sov-substrate"
 term install : string = "curl -fsSL https://raw.githubusercontent.com/divizend/sov-substrate/main/install.sh | sh"
+term installWindows : string = "irm https://raw.githubusercontent.com/divizend/sov-substrate/main/install.ps1 | iex"
 
 term style : string = strings.concat [
   ":root{--fg:#1d1d1f;--muted:#5f6368;--bg:#fbfaf8;--accent:#2f6f5e;--card:#fff;--line:#e3e0d9}",
@@ -58,15 +59,15 @@ term home : string = strings.concat [
   "<p><a href=\"/start\">Get started in about five minutes →</a></p>"]
 
 term start : string = strings.concat [
-  "<h1>Get started</h1><p class=\"lead\">You need a Mac or a Linux computer and about five minutes. You do not need to know anything about servers.</p>",
-  "<ol><li><b>Open the Terminal.</b> On a Mac, press <code>Cmd</code> + <code>Space</code>, type <i>Terminal</i> and press Enter. On Linux, press <code>Ctrl</code> + <code>Alt</code> + <code>T</code>.</li>",
-  "<li><b>Copy this line, paste it into the Terminal and press Enter:</b><pre>", sov.website.install, "</pre></li>",
+  "<h1>Get started</h1><p class=\"lead\">You need a Windows PC, a Mac or a Linux computer and about five minutes. You do not need to know anything about servers.</p>",
+  "<ol><li><b>Open a command window.</b> On Windows, press the Windows key, type <i>PowerShell</i> and press Enter. On a Mac, press <code>Cmd</code> + <code>Space</code>, type <i>Terminal</i> and press Enter. On Linux, press <code>Ctrl</code> + <code>Alt</code> + <code>T</code>.</li>",
+  "<li><b>Copy the line for your computer, paste it into that window and press Enter.</b><br>Windows:<pre>", sov.website.installWindows, "</pre>Mac or Linux:<pre>", sov.website.install, "</pre>Nothing needs an administrator password.</li>",
   "<li><b>Answer three questions:</b> your name, and a secret sentence (twice). Pick a sentence you can remember, like a line from a song. It protects your key; nobody else ever sees it.</li>",
   "<li><b>Your browser opens.</b> You see your own website and your control panel. That is it: sov is running.</li>",
   "<li><b>Print your recovery sheet.</b> sov saves a page with three recovery codes. Print it, cut it into three pieces, and keep them in different places. Any two of them bring everything back.</li></ol>",
-  "<h2>Next time</h2><p>Open the Terminal and type <code>sov start</code>. Your control panel opens again.</p>",
+  "<h2>Next time</h2><p>Open PowerShell or the Terminal and type <code>sov start</code>. Your control panel opens again.</p>",
   "<h2>Putting it online</h2><p>When you want your website reachable by others, rent a small server from any hosting company you like (they all work), then follow the steps in your control panel under <i>Put it online</i>. sov installs everything it needs there and keeps it up to date.</p>",
-  "<h2>Windows</h2><p>Windows support is not ready yet. For now, please use a Mac or a Linux computer.</p>"]
+  "<h2>Your recovery sheet</h2><p>It is saved in your user folder as <code>sov-recovery-sheet.html</code> (on Windows: <code>C:\\Users\\your name</code>). Print it, then delete the file.</p>"]
 
 term how : string = strings.concat [
   "<h1>How it works</h1><p class=\"lead\">In plain words first. The technical names are in brackets, for when you meet them elsewhere.</p>",
