@@ -12,6 +12,7 @@ import { triples, toNTriples, datalog } from './rdf.mjs';
 import { createServer } from './serve.mjs';
 import { read, parseExpr, evaluate, makeCtx, toJson } from './lang.mjs';
 import { compileHydra } from './hydra.mjs';
+import { start } from './start.mjs';
 import { parseTarget, remoteSov, remoteShell, pushBundle, receive, BOOTSTRAP, runtimeTarball } from './host.mjs';
 import * as C from './crypto.mjs';
 import { canonical } from './canon.mjs';
@@ -39,6 +40,8 @@ function fmtPlan(p) {
 }
 
 const HELP = `sov — sovereign computational substrate
+
+  New here? Type:  sov start      (sets everything up and opens your control panel)
 
   init [--shares N --threshold K]     create a home: identity (passphrase from SOV_PASSPHRASE) + store
   whoami                              print this home's identity (did:key)
@@ -72,6 +75,7 @@ const HELP = `sov — sovereign computational substrate
   rdf [--out FILE]                    export the store as RDF N-Triples
   query 'ATOM' [--rules FILE]         Datalog query, e.g. 'depends(?p, ?d)'
   serve [--port 8080]                 serve declared apps, the commons and the local UI (/.sov/)
+  site [--host H,H2] [--port 8080]    serve the sov website (website/site.hydra) as a signed one-piece system
 
   --home DIR (or SOV_HOME) selects the home, default ./.sov ; --json for machine-readable output`;
 
@@ -323,6 +327,7 @@ export async function main(argv) {
     }
     case 'rdf': { const nt = toNTriples(triples(home.store)); if (opt.out) { fs.writeFileSync(opt.out, nt); return console.log(`${nt.split('\n').length - 1} triples → ${opt.out}`); } return process.stdout.write(nt); }
     case 'query': return out(datalog(triples(home.store), opt.rules ? fs.readFileSync(opt.rules, 'utf8') : '', pos[0]), { json: true });
+    case 'start': return start({ home: opt.home, port: opt.port, noBrowser: !!opt['no-browser'] });
     case 'site': {
       // The sov website: website/site.hydra composed into a one-piece system, signed, applied and served.
       const hosts = String(opt.host || process.env.SOV_SITE_HOSTS || 'localhost').split(',').map(x => x.trim()).filter(Boolean);
