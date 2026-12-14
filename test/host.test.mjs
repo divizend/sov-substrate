@@ -119,8 +119,14 @@ test('CLI over the local transport: enrol, push, converge (no system tools neede
 
 test('bootstrap script: installs the runtime when Node >= 22 is present (download path not exercised here)', { skip: POSIX }, async () => {
   const prefix = tmp();
-  const out = remoteShell(parseTarget('local:' + prefix), BOOTSTRAP, runtimeTarball(), { PREFIX: path.join(prefix, 'opt'), BIN: path.join(prefix, 'bin') });
-  assert.match(out, /sov installed/);
+  const out = remoteShell(parseTarget('local:' + prefix), BOOTSTRAP, runtimeTarball(), { PREFIX: path.join(prefix, 'opt'), BIN: path.join(prefix, 'bin'), SOV_VERSION: 'v1' });
+  assert.match(out, /sov v1 installed/);
+  assert.equal(fs.readFileSync(path.join(prefix, 'opt', 'current'), 'utf8'), 'v1');
+  // a later push replaces the server's runtime with the owner's version, keeping the previous one
+  const { UPGRADE } = await import('../src/host.mjs');
+  const up = spawnSync('sh', ['-c', UPGRADE.replace('/usr/local/bin/sov', path.join(prefix, 'bin', 'sov2'))], { input: runtimeTarball(), env: { ...process.env, PREFIX: path.join(prefix, 'opt'), SOV_VERSION: 'v2' }, encoding: 'utf8' });
+  assert.equal(up.status, 0, up.stderr); assert.match(up.stdout, /sov v2 active on this server \(previous: v1\)/);
+  assert.deepEqual(fs.readdirSync(path.join(prefix, 'opt', 'versions')).sort(), ['v1', 'v2']);
   const r = spawnSync(path.join(prefix, 'bin/sov'), ['help'], { encoding: 'utf8' });
   assert.match(r.stdout, /sovereign computational substrate/);
 });

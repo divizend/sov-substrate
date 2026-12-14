@@ -16,7 +16,7 @@ import { compileHydraFiles } from './stdlib.mjs';
 import { kernel, KERNEL } from './kernel.mjs';
 import { installation, update, updateInstalled, rollback, backgroundUpdate, REPO_SLUG } from './update.mjs';
 import { start } from './start.mjs';
-import { parseTarget, remoteSov, remoteShell, pushBundle, receive, BOOTSTRAP, runtimeTarball } from './host.mjs';
+import { parseTarget, remoteSov, remoteShell, pushBundle, receive, BOOTSTRAP, runtimeTarball, runtimeVersion, syncRuntime } from './host.mjs';
 import * as C from './crypto.mjs';
 import { canonical } from './canon.mjs';
 
@@ -109,6 +109,7 @@ export async function main(argv) {
     }
     case 'push': {
       const h = (home.config().hosts || {})[pos[0]]; if (!h) throw new Error(`unknown host ${pos[0]} (sov host add NAME TARGET)`);
+      const synced = syncRuntime(parseTarget(h.target), (m) => console.log(m)); if (synced) console.log(synced);
       const r = JSON.parse(remoteSov(parseTarget(h.target), ['receive', ...(opt['dry-run'] ? ['--dry-run'] : [])], JSON.stringify(pushBundle(home))));
       if (opt.json) return out(r, opt);
       if (r.dryRun) return console.log(`${pos[0]} would converge to revision ${r.revision}:\n${fmtPlan(r.plan)}`);
@@ -119,7 +120,7 @@ export async function main(argv) {
       if (sub === 'list') return out(cfg.hosts || {}, { json: true });
       if (sub === 'bootstrap') {
         const t = parseTarget(pos[0]);
-        console.log(remoteShell(t, BOOTSTRAP, runtimeTarball(), opt.prefix ? { PREFIX: opt.prefix, BIN: opt.bin || path.join(opt.prefix, 'bin-link') } : {}).trim());
+        console.log(remoteShell(t, BOOTSTRAP, runtimeTarball(), { SOV_VERSION: runtimeVersion(), ...(opt.prefix ? { PREFIX: opt.prefix, BIN: opt.bin || path.join(opt.prefix, 'bin-link') } : {}) }).trim());
         const args = ['host-init', '--owner', cfg.did, '--root', opt.root || '/', '--json'];
         const r = t.kind === 'ssh' ? JSON.parse(remoteSov(t, args)) : JSON.parse(remoteSov(t, args));
         console.log(`host identity ${r.did} created on ${t.text}, owned by you; next: sov host add NAME ${t.text}`);
