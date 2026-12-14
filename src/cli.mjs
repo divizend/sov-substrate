@@ -14,6 +14,7 @@ import { read, parseExpr, evaluate, makeCtx, toJson } from './lang.mjs';
 import { compileHydra } from './hydra.mjs';
 import { compileHydraFiles } from './stdlib.mjs';
 import { kernel, KERNEL } from './kernel.mjs';
+import { installation, update, updateInstalled, rollback, backgroundUpdate, REPO_SLUG } from './update.mjs';
 import { start } from './start.mjs';
 import { parseTarget, remoteSov, remoteShell, pushBundle, receive, BOOTSTRAP, runtimeTarball } from './host.mjs';
 import * as C from './crypto.mjs';
@@ -49,6 +50,8 @@ const HELP = `sov — sovereign computational substrate
   whoami                              print this home's identity (did:key)
   add FILE.hydra|FOLDER...            compile Hydra modules (official kernel) into pieces, type-check, run tests
   kernel                              fetch and verify the pinned Hydra kernel now (otherwise on first use)
+  update [--rollback]                 update now (sov also updates itself daily in the background); or go back one version
+  version                             installed version and where updates come from
   search WORDS [in:TYPE] [out:TYPE]   discover pieces and functions (text and type directed)
   show NAME|HASH                      a piece's interface, contracts, dependencies, source
   test NAME                           run a piece's tests
@@ -86,6 +89,7 @@ export async function main(argv) {
   const { pos, opt } = parseArgs(argv);
   const cmd = pos.shift();
   const home = new Home(opt.home || process.env.SOV_HOME || '.sov');
+  if (!['update', 'version', undefined, 'help', '--help', 'receive'].includes(cmd)) backgroundUpdate();
   switch (cmd) {
     case undefined: case 'help': case '--help': return out(HELP, {});
     case 'init': {
@@ -334,6 +338,21 @@ export async function main(argv) {
     }
     case 'rdf': { const nt = toNTriples(triples(home.store)); if (opt.out) { fs.writeFileSync(opt.out, nt); return console.log(`${nt.split('\n').length - 1} triples → ${opt.out}`); } return process.stdout.write(nt); }
     case 'query': return out(datalog(triples(home.store), opt.rules ? fs.readFileSync(opt.rules, 'utf8') : '', pos[0]), { json: true });
+    case 'version': {
+      const inst = installation();
+      const v = { version: inst ? inst.version : 'development checkout', installedIn: inst?.app || null, autoUpdate: inst ? !process.env.SOV_NO_AUTO_UPDATE : false, hydraKernel: KERNEL.version };
+      return out(opt.json ? v : `sov ${inst ? inst.version.slice(0, 7) : '(development checkout)'}${inst ? ` in ${inst.app}, updates itself daily from https://github.com/${REPO_SLUG}` : ''}; Hydra kernel ${KERNEL.version}`, opt);
+    }
+    case 'update': {
+      if (opt.install) { const r = await update({ app: path.resolve(String(opt.install)), log: (m) => console.error(m) }); return out(opt.json ? r : `sov ${r.to.slice(0, 7)} installed in ${opt.install}`, opt); }
+      if (opt.rollback) { const r = rollback(); return out(`went back from ${r.from.slice(0, 7)} to ${r.to.slice(0, 7)}; automatic updates are paused until you run sov update`, opt); }
+      const quiet = !!opt.background;
+      const r = await updateInstalled({ log: quiet ? () => {} : (m) => console.error(m), force: !!opt.force, manual: !quiet }).catch(e => ({ status: 'error', message: e.message }));
+      if (quiet) return;
+      const msg = { 'up-to-date': `sov is up to date (${r.to?.slice(0, 7)})`, updated: `sov updated from ${r.from?.slice(0, 7)} to ${r.to?.slice(0, 7)} (changes: https://github.com/${REPO_SLUG}/compare/${r.from?.slice(0, 7)}...${r.to?.slice(0, 7)})`, refused: `update refused: ${r.message}`, dev: r.message, error: `update failed, nothing changed: ${r.message}` }[r.status];
+      if (r.status === 'refused' || r.status === 'error') process.exitCode = 1;
+      return out(opt.json ? r : msg, opt);
+    }
     case 'kernel': {
       const K = await kernel({ log: (m) => console.error(m) });
       return out(opt.json ? { version: K.version, dir: K.dir, integrity: KERNEL.integrity, primitives: K.primitives.size } : `Hydra kernel ${K.version} (official hydra-kernel, ${KERNEL.integrity.slice(0, 22)}…) ready in ${K.dir}`, opt);
