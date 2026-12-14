@@ -12,6 +12,8 @@ import { triples, toNTriples, datalog } from './rdf.mjs';
 import { createServer } from './serve.mjs';
 import { read, parseExpr, evaluate, makeCtx, toJson } from './lang.mjs';
 import { compileHydra } from './hydra.mjs';
+import { compileHydraFiles } from './stdlib.mjs';
+import { kernel, KERNEL } from './kernel.mjs';
 import { start } from './start.mjs';
 import { parseTarget, remoteSov, remoteShell, pushBundle, receive, BOOTSTRAP, runtimeTarball } from './host.mjs';
 import * as C from './crypto.mjs';
@@ -45,7 +47,8 @@ const HELP = `sov — sovereign computational substrate
 
   init [--shares N --threshold K]     create a home: identity (passphrase from SOV_PASSPHRASE) + store
   whoami                              print this home's identity (did:key)
-  add FILE.sov...                     compile pieces/functions into the store, type-check, run tests
+  add FILE.hydra|FOLDER...            compile Hydra modules (official kernel) into pieces, type-check, run tests
+  kernel                              fetch and verify the pinned Hydra kernel now (otherwise on first use)
   search WORDS [in:TYPE] [out:TYPE]   discover pieces and functions (text and type directed)
   show NAME|HASH                      a piece's interface, contracts, dependencies, source
   test NAME                           run a piece's tests
@@ -135,7 +138,11 @@ export async function main(argv) {
     }
     case 'add': {
       const res = [];
-      for (const f of pos) for (const o of (f.endsWith('.hydra') ? compileHydra : compileSource)(fs.readFileSync(f, 'utf8'), home.store)) {
+      // folders stand for the .hydra files in them (Windows shells do not expand wildcards)
+      const files = pos.flatMap(f => fs.statSync(f).isDirectory() ? fs.readdirSync(f).filter(x => x.endsWith('.hydra')).sort().map(x => path.join(f, x)) : [f]);
+      const hydraFiles = files.filter(f => f.endsWith('.hydra')), compiled = await compileHydraFiles(hydraFiles, home.store, { log: (m) => console.error(m) });
+      for (const f of files.filter(f => !f.endsWith('.hydra'))) compiled.push(...compileSource(fs.readFileSync(f, 'utf8'), home.store));
+      for (const o of compiled) {
         const tests = o.kind === 'sov/piece' ? runTests(home.store.get(o.hash), home.store) : [];
         res.push({ ...o, tests: tests.length ? `${tests.filter(t => t.ok).length}/${tests.length} passed` : undefined, failures: tests.filter(t => !t.ok) });
       }
@@ -327,6 +334,10 @@ export async function main(argv) {
     }
     case 'rdf': { const nt = toNTriples(triples(home.store)); if (opt.out) { fs.writeFileSync(opt.out, nt); return console.log(`${nt.split('\n').length - 1} triples → ${opt.out}`); } return process.stdout.write(nt); }
     case 'query': return out(datalog(triples(home.store), opt.rules ? fs.readFileSync(opt.rules, 'utf8') : '', pos[0]), { json: true });
+    case 'kernel': {
+      const K = await kernel({ log: (m) => console.error(m) });
+      return out(opt.json ? { version: K.version, dir: K.dir, integrity: KERNEL.integrity, primitives: K.primitives.size } : `Hydra kernel ${K.version} (official hydra-kernel, ${KERNEL.integrity.slice(0, 22)}…) ready in ${K.dir}`, opt);
+    }
     case 'start': return start({ home: opt.home, port: opt.port, noBrowser: !!opt['no-browser'] });
     case 'site': {
       // The sov website: website/site.hydra composed into a one-piece system, signed, applied and served.
@@ -335,7 +346,7 @@ export async function main(argv) {
       const h = new Home(dir);
       const id = h.exists() ? h.unlock(pass()) : Home.init(dir, pass() || C.b64u(C.randomBytes(24))).identity;
       const siteSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'website', 'site.hydra'), 'utf8');
-      compileHydra(siteSrc, h.store);
+      await compileHydra(siteSrc, h.store, { log: (m) => console.error(m) });
       const src = `(system sov-website ${hosts.map((x, i) => `(use site-${i} site/sov-website (set host ${JSON.stringify(x)}))`).join(' ')} ${hosts.map((x, i) => `(grant site-${i} ${JSON.stringify('http.serve:' + x)})`).join(' ')})`;
       const sys = compileSystem(src, h.store, valueEvaluator(h.store));
       const ev = evaluateSystem(sys, h.store); if (!ev.ok) throw new Error('website does not evaluate: ' + ev.errors.map(e => e.message).join('; '));

@@ -1,0 +1,31 @@
+## Bare git repositories (served over SSH by git-shell) plus the authorized_keys file of the git user.
+module sov.git.hosting
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.equality as equality
+import hydra.core.lib.math as math
+import sov.effects as effects
+import sov.text as text
+
+term pieceId : string = "git/hosting"
+term version : string = "2.0.0"
+term summary : string = "Bare git repositories (served over SSH by git-shell) plus the authorized_keys file of the git user."
+term needs : list<string> = ["git.repo:*", "fs.write:home/git/.ssh/authorized_keys"]
+
+type Repo = record{name: string, description: string}
+type Member = record{name: string, sshKey: string}
+
+term keyLine : Member → string = λm.
+  strings.concat ["command=\"git-shell -c \\\"$SSH_ORIGINAL_COMMAND\\\"\",restrict ", Member[sshKey] m, " ", Member[name] m, "\n"]
+
+term authorizedKeys : list<Member> → string = λmembers. strings.concat (lists.map sov.git.hosting.keyLine members)
+
+term main : list<Repo> → list<Member> → list<resource> = λrepos.λmembers.
+  lists.concat2 (lists.map (λr. effects.gitRepo (Repo[name] r) (Repo[description] r)) repos)
+                [effects.file "home/git/.ssh/authorized_keys" (sov.git.hosting.authorizedKeys members)]
+
+term invariantKeysRestrictedToGitShell : list<Repo> → list<Member> → list<resource> → boolean = λrepos.λmembers.λresources.
+  equality.equal (math.sub (lists.length (strings.splitOn "restrict " (sov.git.hosting.authorizedKeys members))) 1) (lists.length members)
+term testReposAndKeys : boolean =
+  equality.equal (lists.length (sov.git.hosting.main [Repo{name = "notes", description = "my notes"}] [Member{name = "me", sshKey = "ssh-ed25519 AAAA"}])) 2

@@ -1,0 +1,29 @@
+## Publishes pages for one host: writes them to /var/www/<host>/ for the edge server and serves them over HTTP.
+module sov.web.site
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.logic as logic
+import hydra.core.lib.equality as equality
+import sov.effects as effects
+
+term pieceId : string = "web/static-site"
+term version : string = "2.0.0"
+term summary : string = "Publishes pages for one host: writes them to /var/www/<host>/ for the edge server and serves them over HTTP."
+term needs : list<string> = ["fs.write:var/www/**", "http.serve:*"]
+
+type Page = record{path: string, html: string}
+
+term filePath : string → Page → string = λhost.λp.
+  strings.concat ["var/www/", host, logic.ifElse (equality.equal (Page[path] p) "/") "/index.html" (Page[path] p)]
+
+term publish : string → Page → list<resource> = λhost.λp.
+  [effects.file (sov.web.site.filePath host p) (Page[html] p), effects.route host (Page[path] p) "text/html; charset=utf-8" (Page[html] p)]
+
+term main : string → list<Page> → list<resource> = λhost.λpages.
+  lists.concat (lists.map (λp. sov.web.site.publish host p) pages)
+
+term invariantTwoResourcesPerPage : string → list<Page> → list<resource> → boolean = λhost.λpages.λresources.
+  equality.equal (lists.length resources) (lists.length (lists.concat2 pages pages))
+term testIndexFile : boolean = equality.equal (sov.web.site.filePath "example.org" Page{path = "/", html = "x"}) "var/www/example.org/index.html"
+term testTwoResources : boolean = equality.equal (lists.length (sov.web.site.main "example.org" [Page{path = "/", html = "<p>x</p>"}])) 2

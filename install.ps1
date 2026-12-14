@@ -54,6 +54,9 @@ $userPath = [Environment]::GetEnvironmentVariable('Path', 'User'); if (-not $use
 if (-not (($userPath -split ';') -contains $Bin)) { [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';') + ';' + $Bin).TrimStart(';')), 'User') }
 if (-not (($env:Path -split ';') -contains $Bin)) { $env:Path = "$env:Path;$Bin" }
 
+Say "Getting the Hydra kernel (the language sov's building blocks are written in)..."
+& (Join-Path $Bin 'sov.cmd') kernel | Out-Null
+
 Say 'sov is installed. Starting it now...'
 if ($env:SOV_NO_START) { Write-Host "Installed into $App"; return }
 & (Join-Path $Bin 'sov.cmd') start

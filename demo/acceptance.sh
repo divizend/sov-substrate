@@ -12,17 +12,18 @@ expect_fail() { if "$@"; then echo "UNEXPECTED SUCCESS: $*"; exit 1; else echo "
 cd "$REPO"
 sed "s/18080/$PORT/g" demo/personal.sov > "$W/personal.sov"
 
-step "1. Bootstrap two independent participants on this machine (no network, no install step)"
+step "1. Bootstrap two independent participants on this machine (no install step; the Hydra kernel is fetched and verified once)"
+$SOV kernel
 $SOV --home "$W/alice" init --shares 3 --threshold 2 --json > "$W/alice-init.json"
 node -e 'const d=require(process.argv[1]); console.log("alice:", d.did); require("fs").writeFileSync(process.argv[2], d.recoveryShares[0]+"\n"+d.recoveryShares[2]+"\n")' "$W/alice-init.json" "$W/two-of-three-shares.txt"
 $SOV --home "$W/bob" init --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log("bob:  ", JSON.parse(s).did))'
 
 step "2. Bob authors a piece independently and publishes it as a signed bundle (criterion 7)"
-$SOV --home "$W/bob" add demo/bob/reading.sov
+$SOV --home "$W/bob" add demo/bob/reading.hydra
 $SOV --home "$W/bob" publish content/reading-list --out "$W/reading-list.bundle.json"
 
-step "3. Alice adds the standard pieces (type-checked, contracts and tests run on add)"
-$SOV --home "$W/alice" add pieces/web.sov pieces/infra.sov
+step "3. Alice adds the standard pieces, written in Hydra and parsed by the official Hydra kernel (type-checked, contracts and tests run on add)"
+$SOV --home "$W/alice" add pieces/*.hydra
 
 step "4. Alice imports Bob's piece: refused while Bob is untrusted, refused when tampered, accepted when trusted (criterion 8)"
 expect_fail $SOV --home "$W/alice" import "$W/reading-list.bundle.json"
@@ -81,5 +82,5 @@ node -e 'const fs=require("fs"),f=process.argv[1],h=JSON.parse(fs.readFileSync(f
 expect_fail $SOV --home "$W/alice" status
 cp "$W/head.bak" "$W/alice/refs/HEAD.json"
 
-step "12. Everything above ran without an AI, a central registry or network access (criterion 10)"
+step "12. Everything above ran without an AI or a central registry; the only download was the pinned Hydra kernel, once (criterion 10)"
 echo "workspace: $W"

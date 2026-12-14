@@ -44,8 +44,9 @@ jobs:
         run: |
           call "%LOCALAPPDATA%\sov\bin\sov.cmd" help
           call "%LOCALAPPDATA%\sov\bin\sov.cmd" --home "%RUNNER_TEMP%\h" init
-          call "%LOCALAPPDATA%\sov\bin\sov.cmd" --home "%RUNNER_TEMP%\h" add pieces\web.sov pieces\infra.sov
-          call "%LOCALAPPDATA%\sov\bin\sov.cmd" --home "%RUNNER_TEMP%\h" site --help
+          call "%LOCALAPPDATA%\sov\bin\sov.cmd" kernel
+          call "%LOCALAPPDATA%\sov\bin\sov.cmd" --home "%RUNNER_TEMP%\h" add pieces
+          call "%LOCALAPPDATA%\sov\bin\sov.cmd" --home "%RUNNER_TEMP%\h" search firewall
   image:
     # The website image, published to GitHub's registry from main only.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

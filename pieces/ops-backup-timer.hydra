@@ -1,0 +1,19 @@
+## systemd service and timer that run `sov backup` daily into a backup directory.
+module sov.ops.backup
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.equality as equality
+import sov.effects as effects
+
+term pieceId : string = "ops/backup-timer"
+term version : string = "2.0.0"
+term summary : string = "systemd service and timer that run `sov backup` daily into a backup directory."
+term needs : list<string> = ["fs.write:etc/systemd/system/**", "service.manage:sov-backup.timer"]
+
+term main : string → list<resource> = λbackupDir.
+  [effects.file "etc/systemd/system/sov-backup.service" (strings.concat ["[Unit]\nDescription=sov encrypted backup\n\n[Service]\nType=oneshot\nExecStart=/usr/local/bin/sov backup --home /var/lib/sov --out ", backupDir, "/sov-backup.json\n"]),
+   effects.file "etc/systemd/system/sov-backup.timer" "[Unit]\nDescription=daily sov backup\n\n[Timer]\nOnCalendar=daily\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
+   effects.service "sov-backup.timer" ["etc/systemd/system/sov-backup.service", "etc/systemd/system/sov-backup.timer"]]
+
+term testTwoUnitsAndTheTimer : boolean = equality.equal (lists.length (sov.ops.backup.main "/srv/backup")) 3

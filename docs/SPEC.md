@@ -14,6 +14,8 @@ Object kinds (`type` field): `sov/fn` (library function), `sov/piece`, `sov/syst
 
 ## 2. The core language (`src/lang.mjs`)
 
+Pieces are authored in Hydra (§2a); this section defines sov's internal executable form, which every Hydra term is translated into before it is checked or run.
+
 Types
 
     τ ::= int | bool | string | resource | (list τ) | (record (f τ)…) | (-> τ… τ)
@@ -34,6 +36,14 @@ where `p` ranges over a fixed set of primitives and `ref(h)` is a reference to a
 **Effects are data.** Resource constructors (`file`, `dir`, `route`, `handler`, `git-repo`, `probe`, `secret-file`) are pure: they build values of type `resource`. Evaluation never performs an effect. This is the free-monad / algebraic-effects reading restricted to one operation: a program *describes* desired effects, and the reconciler is the only handler (§6).
 
 **Structural identity.** `normalize(e)` replaces bound names by de Bruijn indices, sorts record fields and inlines references (bounded depth 16). `structuralHash(e) = id(normalize(e))`. Theorem (soundness): equal structural hashes imply equal behaviour, since normalisation preserves semantics. The converse does not hold and no decision procedure for it is claimed; `sov equiv` reports sampled agreement on generated inputs as evidence only.
+
+## 2a. Hydra terms (`src/kernel.mjs`, `src/hydra.mjs`)
+
+A Hydra module is parsed by the official kernel (hydra-kernel 0.18.1) and encoded with the kernel's own JSON encoder. For each term definition `t` sov stores
+
+    F = ⟨name, hydra: J(t), sig, links: name → id, types: Name → τ⟩
+
+where `J(t)` is the kernel's JSON of `t`, `sig` the sov type of its declared signature, `links` the ids of the terms it references and `types` the record types it uses. `id(F)` therefore pins the exact Hydra term and every dependency. The executable form `⟦F⟧ = hydraExpr(F)` is a total function of `F` alone: variables bound in scope stay variables, linked names become `ref(id)`, official primitives (and the `sov.effects` constructors) become primitive applications, records and projections become records and field access, curried λs at the top level become one function typed by `sig`. Well-formedness: the terms of a module and every `let` form a DAG (no recursion); every primitive used is pure according to the kernel; `⊢ ⟦F⟧ : sig`.
 
 ## 3. Pieces (`src/piece.mjs`)
 

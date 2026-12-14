@@ -1,0 +1,30 @@
+## Personal knowledge graph: facts (subject, predicate, object) served as RDF N-Triples and as an HTML table.
+module sov.kg.notes
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import sov.effects as effects
+import sov.text as text
+
+term pieceId : string = "kg/notes"
+term version : string = "2.0.0"
+term summary : string = "Personal knowledge graph: facts (subject, predicate, object) served as RDF N-Triples and as an HTML table."
+term needs : list<string> = ["http.serve:*"]
+
+type Fact = record{s: string, p: string, o: string}
+
+term iri : string → string = λx. strings.concat ["<urn:kg:", text.replace "<" "" (text.replace ">" "" (text.replace " " "_" x)), ">"]
+term literal : string → string = λx. text.replace "\n" "\\n" (text.replace "\"" "\\\"" (text.replace "\\" "\\\\" x))
+
+term triple : Fact → string = λf. strings.concat [sov.kg.notes.iri (Fact[s] f), " ", sov.kg.notes.iri (Fact[p] f), " \"", sov.kg.notes.literal (Fact[o] f), "\" .\n"]
+term ntriples : list<Fact> → string = λfacts. strings.concat (lists.map sov.kg.notes.triple facts)
+
+term row : Fact → string = λf. strings.concat ["<tr><td>", text.escape (Fact[s] f), "</td><td>", text.escape (Fact[p] f), "</td><td>", text.escape (Fact[o] f), "</td></tr>"]
+
+term main : string → list<Fact> → list<resource> = λhost.λfacts.
+  [effects.route host "/kg.nt" "application/n-triples" (sov.kg.notes.ntriples facts),
+   effects.route host "/kg" "text/html; charset=utf-8"
+     (strings.concat ["<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Knowledge graph</title></head><body><h1>Knowledge graph</h1><table>",
+       strings.concat (lists.map sov.kg.notes.row facts), "</table><p><a href=\"/kg.nt\">N-Triples</a></p></body></html>\n"])]
+
+term testTriples : boolean = text.contains "<urn:kg:sov> <urn:kg:inspired_by> \"Vivarium\" ." (sov.kg.notes.ntriples [Fact{s = "sov", p = "inspired by", o = "Vivarium"}])

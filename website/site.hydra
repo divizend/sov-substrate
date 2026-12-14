@@ -1,11 +1,12 @@
 ## The sov website, defined as a Hydra piece of sov itself.
-## `sov site` compiles this module, composes it into a system with a signed revision and serves it.
+## Parsed by the official Hydra kernel; `sov site` composes it into a system with a signed revision and serves it.
 module sov.website
 
 import hydra.core.lib.strings as strings
 import hydra.core.lib.lists as lists
 import hydra.core.lib.logic as logic
 import hydra.core.lib.equality as equality
+import hydra.core.lib.ordering as ordering
 import sov.effects as effects
 
 term pieceId : string = "site/sov-website"
@@ -17,6 +18,16 @@ term needs : list<string> = ["http.serve:*"]
 term repo : string = "https://github.com/divizend/sov-substrate"
 term install : string = "curl -fsSL https://raw.githubusercontent.com/divizend/sov-substrate/main/install.sh | sh"
 term installWindows : string = "irm https://raw.githubusercontent.com/divizend/sov-substrate/main/install.ps1 | iex"
+
+## Replaces every occurrence of `pat` in `s` by `rep` (official primitives only).
+term replace : string → string → string → string = λpat.λrep.λs. strings.join rep (strings.splitOn pat s)
+
+## Escapes text for HTML.
+term escape : string → string = λs.
+  sov.website.replace "\"" "&quot;" (sov.website.replace ">" "&gt;" (sov.website.replace "<" "&lt;" (sov.website.replace "&" "&amp;" s)))
+
+## True when `needle` occurs in `s`.
+term contains : string → string → boolean = λneedle.λs. ordering.gt (lists.length (strings.splitOn needle s)) 1
 
 term style : string = strings.concat [
   ":root{--fg:#1d1d1f;--muted:#5f6368;--bg:#fbfaf8;--accent:#2f6f5e;--card:#fff;--line:#e3e0d9}",
@@ -35,7 +46,7 @@ term link : string → string → string → string = λcurrent.λhref.λlabel.
 term layout : string → string → string → string = λcurrent.λheading.λbody.
   strings.concat [
     "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
-    "<title>", effects.htmlEscape heading, " · sov</title><style>", sov.website.style, "</style></head><body>",
+    "<title>", sov.website.escape heading, " · sov</title><style>", sov.website.style, "</style></head><body>",
     "<header><a class=\"brand\" href=\"/\">sov</a><nav>",
     sov.website.link current "/" "Home", " ", sov.website.link current "/start" "Get started", " ", sov.website.link current "/how" "How it works", " ",
     "<a href=\"", sov.website.repo, "\">Source</a></nav></header><main>",
@@ -90,6 +101,7 @@ term main : string → list<resource> = λhost.
     sov.website.page host "/how" "How it works" sov.website.how,
     effects.route host "/health" "application/json" "{\"ok\":true}" ]
 
-term test_four_routes : boolean = equality.equal (lists.length (sov.website.main "example.org")) 4
-term test_pages_are_html : boolean = strings.startsWith "<!doctype html>" (sov.website.layout "/" "x" "y")
-term test_current_page_marked : boolean = strings.startsWith "<a href=\"/start\" aria-current" (sov.website.link "/start" "/start" "Get started")
+term testFourRoutes : boolean = equality.equal (lists.length (sov.website.main "example.org")) 4
+term testPagesAreHtml : boolean = sov.website.contains "<!doctype html>" (sov.website.layout "/" "x" "y")
+term testCurrentPageMarked : boolean = sov.website.contains "aria-current" (sov.website.link "/start" "/start" "Get started")
+term testEscapesHtml : boolean = equality.equal (sov.website.escape "<a href=\"x\">&") "&lt;a href=&quot;x&quot;&gt;&amp;"

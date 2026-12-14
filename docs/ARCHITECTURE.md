@@ -46,7 +46,7 @@ Modules (all in `src/`, no third-party packages): `canon` (JCS, hashing), `crypt
 
 ## 3. Architectural decisions
 
-### ADR-01 Smallest coherent model: total typed λ-calculus + effects as data + capabilities
+### ADR-01 Smallest coherent model: total typed λ-calculus + effects as data + capabilities (amended by ADR-10: Hydra is now the language; this calculus is sov's internal executable form)
 *Considered:* Hydra (as the reference), dependent types, category-theoretic composition, full algebraic effect handlers, RDF as the execution format, Datalog as the language, WebAssembly as the only execution format.
 *Decision:* a simply typed, total λ-calculus with records and lists for computation; resources as the single effect, interpreted only by the reconciler; capability strings for authority; process-bigraph wiring for composition. Datalog is used for *queries* over the graph, RDF for *interchange*, not for execution.
 *Why:* every requirement in the brief maps to one of these four, and each is small enough to specify on one page (`SPEC.md`). Dependent types and a Hydra runtime would add the most complexity for the least demonstrated benefit in a first vertical slice; totality gives termination for free; effects-as-data makes "consequences before applying" a by-product of evaluation.
@@ -55,7 +55,7 @@ Modules (all in `src/`, no third-party packages): `canon` (JCS, hashing), `crypt
 *Rejected:* `.rete` or another bespoke binary format; N-Quads as storage.
 *Why:* canonical JSON is trivially reproducible in any language, which keeps identities portable; RDF export with content-addressed IRIs gives Linked Data interoperability without making every runtime parse RDF.
 
-### ADR-03 Node.js standard library only
+### ADR-03 Node.js standard library only (amended by ADR-10: one dependency, the official Hydra kernel)
 *Rejected:* Rust (reference), Python (no Ed25519/X25519 in the stdlib), adding npm packages.
 *Why:* Node ships Ed25519, X25519, AES-GCM, ChaCha20-Poly1305, HKDF, scrypt, an HTTP server and a test runner, so the project has zero third-party dependencies and no build step. The cost is a large runtime (see `COMPARISON.md`).
 
@@ -84,8 +84,13 @@ AI agents use the same CLI with `--json` (`search`, `show`, `equiv`, `validate`,
 *Rejected:* provider API adapters in the core (Hetzner, OVH, AWS …): each needs credentials and drifts with the provider's API, and none is needed to run on a machine. They can be added later as pieces that create machines and then hand over to the same SSH path. Also rejected: pulling from a central server (the host would need an always-on dependency), and shipping a provider-specific image.
 *Consequence:* moving providers is `host bootstrap` + `host add` + `push` on the new machine, then `push` to nothing on the old one; recovery on a fresh machine is the same three steps after `restore`.
 
-### ADR-10 Hydra as a front end, not as the runtime
-*Context:* Julian asked (2026-12-13) for the project website to be defined in Hydra, as part of sov itself.
-*Decision:* `src/hydra.mjs` compiles the textual Hydra module syntax used by nalenz.org/sov (`module`, `import … as`, `term name : type = expr`, `λx.`, `let … :=  … in`, lists, `hydra.core.lib` strings/lists/logic/equality/literals/math) into the same typed objects as the s-expression syntax. Every term becomes a `sov/fn`; a module with `pieceId` and `main` becomes a piece whose inputs are `main`'s parameters, whose `needs` come from a `needs` term, and whose tests are its `test_*` boolean terms. Effects come from a `sov.effects` module (`effects.route`, `effects.file`, …), so Hydra pieces get the same capability checks.
-*Measured:* of the 51 Hydra files in nalenz.org/sov (commit 1b533a7), 13 compile unchanged in dependency order, `http/health.hydra` among them. The rest use partial list primitives (`lists.at`, `lists.head`: 11 files), ambient effect primitives (`system.*`, `files.*`, `net.*`, `rete.*`, `crypto.*`: 10 files) that sov deliberately replaces with effects as data, other primitives not mapped yet (5), or depend on one of those (12).
-*Rejected:* running the Hydra kernel itself (adds the toolchain the reference needs and keeps ambient effects); claiming translation between languages (not demonstrated).
+### ADR-10 Hydra is the authoring language and the stored graph (supersedes the first ADR-10)
+*Context:* the first version had its own core language and its own parser for part of Hydra's text syntax, so sov pieces were not Hydra graphs and only 13 of nalenz.org/sov's 51 files compiled. Julian decided on 2026-12-14 to switch to the official Hydra kernel.
+*Decision:*
+- `.hydra` modules are parsed by the official `hydra-kernel` (CategoricalData/hydra), pinned to 0.18.1 with the same SHA-512 as nalenz.org/sov. `src/kernel.mjs` fetches it once from the npm registry, verifies the checksum and unpacks only its runtime (`dist/`, 13 MB) in Node, so no npm or tar is needed. `sov kernel` and the installers do this at install time.
+- What sov stores for each term is the kernel's official JSON encoding of that term definition, plus the hashes of the terms it uses and the record types it needs. sov's executable form is derived from that JSON whenever a term is checked or run (`hydraExpr`); nothing else is stored, so there is one source of truth.
+- sov keeps only its own layer: totality (no recursive terms or lets; fuel), effects as data (`sov.effects.*`; the kernel's impure primitives `files.*`, `system.*`, `effects.*`, flagged `isPure: false`, are refused), permissions, signatures and reconciliation.
+- Every standard piece, the website and the demo's second participant are written in official Hydra 0.18.1 syntax with official primitives. Pieces follow a convention: `pieceId`, `summary`, `version`, `needs`, `output`, a `main` whose λ-parameters become the input ports, `invariant*` terms as contracts (main's parameters and result → boolean) and `test*` terms as tests.
+- sov's s-expression syntax remains only for composing systems (`(system …)` files) and as the notation of sov's internal test pieces.
+*Measured:* all 51 Hydra files of nalenz.org/sov (commit 1b533a7) parse with the official kernel; 13 compile into sov terms. The rest use `lists.at`, `lists.head` (officially total, returning an optional, which those files use as a plain value), `eithers.either` for error handling around impure calls, one recursive definition, or depend on such modules.
+*Not yet:* Hydra's own type inference. Types come from Hydra's declared signatures and record type definitions and are checked by sov's checker on the derived form; unannotated λ-parameters are inferred from context (list primitives, function signatures; let-bound λs are inlined). Optional, either, union, map and set types are not supported yet.

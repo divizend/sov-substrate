@@ -1,0 +1,23 @@
+## Caddyfile for an HTTPS edge: automatic TLS (ACME) per host, serving each site's directory.
+module sov.edge.caddy
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import sov.effects as effects
+import sov.text as text
+
+term pieceId : string = "edge/caddy"
+term version : string = "2.0.0"
+term summary : string = "Caddyfile for an HTTPS edge: automatic TLS (ACME) per host, serving each site's directory."
+term needs : list<string> = ["fs.write:etc/caddy/Caddyfile", "pkg.install:caddy", "service.manage:caddy"]
+
+term block : string → string = λh.
+  strings.concat ["\n", h, " {\n  root * /var/www/", h, "\n  encode zstd gzip\n  file_server\n  header Strict-Transport-Security \"max-age=31536000\"\n}\n"]
+
+term caddyfile : string → list<string> → string = λacmeEmail.λsites.
+  strings.concat ["{\n  email ", acmeEmail, "\n}\n", strings.concat (lists.map sov.edge.caddy.block sites)]
+
+term main : string → list<string> → list<resource> = λacmeEmail.λsites.
+  [effects.file "etc/caddy/Caddyfile" (sov.edge.caddy.caddyfile acmeEmail sites), effects.package "caddy", effects.service "caddy" ["etc/caddy/Caddyfile"]]
+
+term testOneBlockPerSite : boolean = text.contains "b.example.org {" (sov.edge.caddy.caddyfile "ops@example.org" ["a.example.org", "b.example.org"])

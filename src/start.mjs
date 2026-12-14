@@ -8,7 +8,8 @@ import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Home } from './home.mjs';
-import { compileSource, names, resolver } from './piece.mjs';
+import { names, resolver } from './piece.mjs';
+import { addStandardPieces } from './stdlib.mjs';
 import { compileSystem, evaluateSystem } from './system.mjs';
 import { apply } from './reconcile.mjs';
 import { createServer } from './serve.mjs';
@@ -39,7 +40,7 @@ ${shares.map((s, i) => `<div class="code"><b>Recovery code ${i + 1} of 3</b><br>
 }
 
 const starter = (name) => `(system my-space
-  (use notes content/pages (set site-title ${JSON.stringify(`${name}'s place`)})
+  (use notes content/pages (set siteTitle ${JSON.stringify(`${name}'s place`)})
     (set notes (list (record (title "Welcome") (text ${JSON.stringify(`Hello! This is ${name}'s own website, made with sov. Edit it from the control panel.`)}))
                      (record (title "About me") (text "Write something about yourself here.")))))
   (use website web/static-site (set host "localhost"))
@@ -71,7 +72,7 @@ export async function start(opt = {}) {
     const { identity, shares } = Home.init(dir, pass, { shares: 3, threshold: 2 });
     const sheet = path.join(opt.sheetDir || os.homedir(), 'sov-recovery-sheet.html');
     fs.writeFileSync(sheet, recoverySheet(name, identity.did, shares), { mode: 0o600 });
-    for (const f of ['web.sov', 'infra.sov']) compileSource(fs.readFileSync(path.join(REPO, 'pieces', f), 'utf8'), home.store);
+    await addStandardPieces(home.store, { log: say });
     const sys = compileSystem(starter(name), home.store, (x) => toJson(evaluate(parseExpr(x, names(home.store)), {}, makeCtx({ resolve: resolver(home.store) }))));
     const ev = evaluateSystem(sys, home.store);
     const c = home.commit(identity, sys, 'my first setup');

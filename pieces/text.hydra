@@ -1,0 +1,20 @@
+## Text helpers used by the standard pieces, written with official Hydra primitives only.
+module sov.text
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.ordering as ordering
+import hydra.core.lib.equality as equality
+
+## Replaces every occurrence of `pat` in `s` by `rep`.
+term replace : string → string → string → string = λpat.λrep.λs. strings.join rep (strings.splitOn pat s)
+
+## Escapes text for HTML.
+term escape : string → string = λs.
+  sov.text.replace "'" "&#39;" (sov.text.replace "\"" "&quot;" (sov.text.replace ">" "&gt;" (sov.text.replace "<" "&lt;" (sov.text.replace "&" "&amp;" s))))
+
+## True when `needle` occurs in `s`.
+term contains : string → string → boolean = λneedle.λs. ordering.gt (lists.length (strings.splitOn needle s)) 1
+
+term testReplace : boolean = equality.equal (sov.text.replace "a" "b" "banana") "bbnbnb"
+term testEscape : boolean = equality.equal (sov.text.escape "<b>&") "&lt;b&gt;&amp;"

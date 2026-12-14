@@ -1,0 +1,35 @@
+## Authoritative DNS zone file (RFC 1035 master format) and a Knot DNS configuration serving it.
+module sov.dns.zone
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.equality as equality
+import hydra.core.lib.literals as literals
+import sov.effects as effects
+import sov.text as text
+
+term pieceId : string = "dns/zone"
+term version : string = "2.0.0"
+term summary : string = "Authoritative DNS zone file (RFC 1035 master format) and a Knot DNS configuration serving it."
+term needs : list<string> = ["fs.write:etc/knot/**", "pkg.install:knot", "service.manage:knot"]
+
+type Record = record{name: string, rtype: string, value: string}
+
+term line : Record → string = λr. strings.concat [Record[name] r, "\t3600\tIN\t", strings.toUpper (Record[rtype] r), "\t", Record[value] r, "\n"]
+
+term zoneFile : string → int32 → string → list<Record> → string = λzone.λserial.λnameserver.λrecords.
+  strings.concat ["$ORIGIN ", zone, ".\n$TTL 3600\n@\t3600\tIN\tSOA\t", nameserver, ". hostmaster.", zone, ". ", literals.printInt32 serial, " 3600 900 1209600 300\n",
+    "@\t3600\tIN\tNS\t", nameserver, ".\n", strings.concat (lists.map sov.dns.zone.line records)]
+
+term zonePath : string → string = λzone. strings.concat ["etc/knot/zones/", zone, ".zone"]
+
+term main : string → int32 → string → list<Record> → list<resource> = λzone.λserial.λnameserver.λrecords.
+  [effects.file (sov.dns.zone.zonePath zone) (sov.dns.zone.zoneFile zone serial nameserver records),
+   effects.file "etc/knot/knot.conf" (strings.concat ["server:\n  listen: 0.0.0.0@53\n  listen: ::@53\nzone:\n  - domain: ", zone, "\n    file: /etc/knot/zones/", zone, ".zone\n    semantic-checks: on\n"]),
+   effects.package "knot",
+   effects.service "knot" ["etc/knot/knot.conf", sov.dns.zone.zonePath zone]]
+
+term invariantHasSoa : string → int32 → string → list<Record> → list<resource> → boolean = λzone.λserial.λnameserver.λrecords.λresources.
+  text.contains "IN\tSOA\t" (sov.dns.zone.zoneFile zone serial nameserver records)
+term testRendersRecords : boolean =
+  text.contains "www\t3600\tIN\tA\t192.0.2.1" (sov.dns.zone.zoneFile "example.org" 1 "ns1.example.org" [Record{name = "www", rtype = "a", value = "192.0.2.1"}])
