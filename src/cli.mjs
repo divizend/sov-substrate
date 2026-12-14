@@ -47,7 +47,7 @@ const HELP = `sov — sovereign computational substrate
 
   init [--shares N --threshold K]     create a home: identity (passphrase from SOV_PASSPHRASE) + store
   whoami                              print this home's identity (did:key)
-  add FILE.hydra...                   compile Hydra modules (official kernel) into pieces, type-check, run tests
+  add FILE.hydra|FOLDER...            compile Hydra modules (official kernel) into pieces, type-check, run tests
   kernel                              fetch and verify the pinned Hydra kernel now (otherwise on first use)
   search WORDS [in:TYPE] [out:TYPE]   discover pieces and functions (text and type directed)
   show NAME|HASH                      a piece's interface, contracts, dependencies, source
@@ -138,8 +138,10 @@ export async function main(argv) {
     }
     case 'add': {
       const res = [];
-      const hydraFiles = pos.filter(f => f.endsWith('.hydra')), compiled = await compileHydraFiles(hydraFiles, home.store, { log: (m) => console.error(m) });
-      for (const f of pos.filter(f => !f.endsWith('.hydra'))) compiled.push(...compileSource(fs.readFileSync(f, 'utf8'), home.store));
+      // folders stand for the .hydra files in them (Windows shells do not expand wildcards)
+      const files = pos.flatMap(f => fs.statSync(f).isDirectory() ? fs.readdirSync(f).filter(x => x.endsWith('.hydra')).sort().map(x => path.join(f, x)) : [f]);
+      const hydraFiles = files.filter(f => f.endsWith('.hydra')), compiled = await compileHydraFiles(hydraFiles, home.store, { log: (m) => console.error(m) });
+      for (const f of files.filter(f => !f.endsWith('.hydra'))) compiled.push(...compileSource(fs.readFileSync(f, 'utf8'), home.store));
       for (const o of compiled) {
         const tests = o.kind === 'sov/piece' ? runTests(home.store.get(o.hash), home.store) : [];
         res.push({ ...o, tests: tests.length ? `${tests.filter(t => t.ok).length}/${tests.length} passed` : undefined, failures: tests.filter(t => !t.ok) });
