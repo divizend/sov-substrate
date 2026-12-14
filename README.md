@@ -19,13 +19,13 @@ A sovereign computational substrate: one typed, content-addressed, signed graph 
 - **The commons** has no centre: signed, self-verifying bundles are imported only after signature, trust-policy, type, contract and test checks.
 - **Recovery**: encrypted backups plus Shamir k-of-n shares of the identity; the demo restores a byte-identical world on a fresh home.
 
-No third-party packages, no build step, no network, no AI needed. Node.js ≥ 22 on Windows, macOS or Linux; servers are any Linux machine.
+One dependency (the official Hydra kernel, fetched and checksum-verified by sov itself), no build step, no AI needed. Node.js ≥ 22 on Windows, macOS or Linux; servers are any Linux machine.
 
 ## Quick start
 ```sh
 export SOV_PASSPHRASE='a long passphrase'
 bin/sov init --shares 3 --threshold 2          # identity + recovery shares (store them separately)
-bin/sov add pieces/web.sov pieces/infra.sov    # type-check, run contracts and tests
+bin/sov add pieces/*.hydra                     # Hydra pieces: parsed by the official kernel, type-checked, tested
 bin/sov search out:resource                    # discover
 bin/sov validate demo/personal.sov             # explain problems before anything runs
 bin/sov apply demo/personal.sov -m "first"     # sign revision 1, reconcile ./.sov/world
@@ -45,7 +45,7 @@ On the host, packages are installed with its own package manager, configuration 
 Full walkthrough of all ten acceptance criteria: `bash demo/acceptance.sh`. Tests: `node --test test/*.test.mjs`.
 
 ## Hydra
-Pieces can be written in the textual Hydra syntax used by [nalenz.org/sov](https://tangled.org/nalenz.org/sov) as well as in sov's own s-expression syntax: `sov add file.hydra`. The project's website is such a piece ([website/site.hydra](website/site.hydra)); `sov site --host example.org` serves it. See ADR-10 for what is supported.
+Pieces are written in [Hydra](https://github.com/CategoricalData/hydra) and parsed by the official Hydra kernel (`hydra-kernel` 0.18.1, the same version and checksum as [nalenz.org/sov](https://tangled.org/nalenz.org/sov)); what sov stores is the kernel's JSON encoding of each term. All standard pieces are in [pieces/](pieces), the project's website is one too ([website/site.hydra](website/site.hydra)), and `sov site --host example.org` serves it. See ADR-10 for the conventions and what is supported.
 
 ## Documentation
 - [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md): plain-language start
