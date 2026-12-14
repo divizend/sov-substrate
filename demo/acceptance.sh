@@ -18,11 +18,11 @@ node -e 'const d=require(process.argv[1]); console.log("alice:", d.did); require
 $SOV --home "$W/bob" init --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log("bob:  ", JSON.parse(s).did))'
 
 step "2. Bob authors a piece independently and publishes it as a signed bundle (criterion 7)"
-$SOV --home "$W/bob" add demo/bob/reading.sov
+$SOV --home "$W/bob" add demo/bob/reading.hydra
 $SOV --home "$W/bob" publish content/reading-list --out "$W/reading-list.bundle.json"
 
-step "3. Alice adds the standard pieces (type-checked, contracts and tests run on add)"
-$SOV --home "$W/alice" add pieces/web.sov pieces/infra.sov
+step "3. Alice adds the standard pieces, written in Hydra and parsed by the official Hydra kernel (type-checked, contracts and tests run on add)"
+$SOV --home "$W/alice" add pieces/*.hydra
 
 step "4. Alice imports Bob's piece: refused while Bob is untrusted, refused when tampered, accepted when trusted (criterion 8)"
 expect_fail $SOV --home "$W/alice" import "$W/reading-list.bundle.json"

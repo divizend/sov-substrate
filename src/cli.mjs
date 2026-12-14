@@ -12,6 +12,7 @@ import { triples, toNTriples, datalog } from './rdf.mjs';
 import { createServer } from './serve.mjs';
 import { read, parseExpr, evaluate, makeCtx, toJson } from './lang.mjs';
 import { compileHydra } from './hydra.mjs';
+import { compileHydraFiles } from './stdlib.mjs';
 import { start } from './start.mjs';
 import { parseTarget, remoteSov, remoteShell, pushBundle, receive, BOOTSTRAP, runtimeTarball } from './host.mjs';
 import * as C from './crypto.mjs';
@@ -135,7 +136,9 @@ export async function main(argv) {
     }
     case 'add': {
       const res = [];
-      for (const f of pos) for (const o of await (f.endsWith('.hydra') ? compileHydra : compileSource)(fs.readFileSync(f, 'utf8'), home.store, { log: (m) => console.error(m) })) {
+      const hydraFiles = pos.filter(f => f.endsWith('.hydra')), compiled = await compileHydraFiles(hydraFiles, home.store, { log: (m) => console.error(m) });
+      for (const f of pos.filter(f => !f.endsWith('.hydra'))) compiled.push(...compileSource(fs.readFileSync(f, 'utf8'), home.store));
+      for (const o of compiled) {
         const tests = o.kind === 'sov/piece' ? runTests(home.store.get(o.hash), home.store) : [];
         res.push({ ...o, tests: tests.length ? `${tests.filter(t => t.ok).length}/${tests.length} passed` : undefined, failures: tests.filter(t => !t.ok) });
       }

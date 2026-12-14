@@ -80,7 +80,7 @@ test('sov site serves the website and a health check', async () => {
 
 test('the same source gives the same object ids with Windows (CRLF) and Unix (LF) line endings', async () => {
   const { compileSource } = await import('../src/piece.mjs');
-  const src = fs.readFileSync(new URL('../pieces/web.sov', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const src = '(define demo/twice "Doubles."\n  (fn ((x int))\n    (* x 2)))\n';
   const a = compileSource(src, new Store(tmp())).map(o => o.hash), b = compileSource(src.replace(/\n/g, '\r\n'), new Store(tmp())).map(o => o.hash);
   assert.deepEqual(a, b);
   const h = fs.readFileSync(new URL('../website/site.hydra', import.meta.url), 'utf8').replace(/\r\n/g, '\n');

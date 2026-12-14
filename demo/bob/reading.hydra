@@ -1,0 +1,22 @@
+## Authored by a second participant ("bob") in their own home, then published as a signed bundle.
+module bob.reading
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.equality as equality
+
+term pieceId : string = "content/reading-list"
+term version : string = "2.0.0"
+term summary : string = "Turns a reading list of links into notes, one per link, with the URL as the text."
+term output : string = "notes"
+
+type Item = record{title: string, url: string}
+type Note = record{title: string, text: string}
+
+term note : Item → Note = λi. Note{title = Item[title] i, text = strings.concat2 "Read: " (Item[url] i)}
+
+term main : list<Item> → list<Note> = λitems. lists.map bob.reading.note items
+
+term invariantOneNotePerItem : list<Item> → list<Note> → boolean = λitems.λnotes. equality.equal (lists.length notes) (lists.length items)
+term testMapsItems : boolean =
+  equality.equal (bob.reading.main [Item{title = "A", url = "https://a.example"}]) [Note{title = "A", text = "Read: https://a.example"}]
