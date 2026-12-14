@@ -9,7 +9,7 @@
 // - effects as data: impure kernel primitives (files.*, system.*, effects.*) are refused;
 //   resources come from sov.effects.* (route, file, secretFile, gitRepo, probe, service, package)
 // - pieces: a module with `pieceId` and `main` becomes a piece (inputs = main's parameters)
-import { typeOf, typeStr, refsOf, TypeErr } from './lang.mjs';
+import { typeOf, typeStr, typeEq, refsOf, TypeErr } from './lang.mjs';
 import { resolver, bindName, names, validatePiece } from './piece.mjs';
 import { kernel } from './kernel.mjs';
 
@@ -223,7 +223,7 @@ export async function compileHydra(src, store, opts = {}) {
     try { actual = typeOf(hydraExpr(obj, sigOf), {}, resolve); }
     catch (e) { throw new TypeErr(e.message.startsWith(t.name) ? e.message : `${t.name}: ${e.message}`); }
     if (!sig) obj.sig = actual;
-    else if (JSON.stringify(actual) !== JSON.stringify(sig)) throw new TypeErr(`${t.name}: declared ${typeStr(sig)} but the definition has type ${typeStr(actual)}`);
+    else if (!typeEq(sig, actual)) throw new TypeErr(`${t.name}: declared ${typeStr(sig)} but the definition has type ${typeStr(actual)}`);
     const h = store.put(obj); local[t.name] = h; nm[t.name] = h; bindName(store, t.name, h);
     out.push({ kind: 'sov/fn', name: t.name, hash: h });
   }
@@ -235,13 +235,13 @@ export async function compileHydra(src, store, opts = {}) {
     while (b.lambda && params.length < main.sig.fn.params.length) { params.push(b.lambda.parameter); b = b.lambda.body; }
     if (params.length !== main.sig.fn.params.length) throw new TypeErr(`${mainName} must be written as λ… with named parameters (they become the piece's inputs)`);
     const inputs = Object.fromEntries(params.map((n, i) => [n, main.sig.fn.params[i]]));
-    const port = meta.output || (JSON.stringify(main.sig.fn.ret) === '{"list":"resource"}' ? 'resources' : 'out');
+    const port = meta.output || (typeEq({ list: 'resource' }, main.sig.fn.ret) ? 'resources' : 'out');
     const tests = Object.entries(local).filter(([n]) => /^test[A-Z0-9]/.test(n.split('.').pop()))
       .map(([n, h]) => ({ name: n.split('.').pop().slice(4).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase(), closed: true, check: { ref: h } }));
     // Contracts: terms named invariant* take main's parameters and its result, and return boolean.
     const invariants = Object.entries(local).filter(([n]) => /^invariant[A-Z0-9]/.test(n.split('.').pop())).map(([n, h]) => {
       const sig = store.get(h).sig, want = { fn: { params: [...main.sig.fn.params, main.sig.fn.ret], ret: 'bool' } };
-      if (JSON.stringify(sig) !== JSON.stringify(want)) throw new TypeErr(`${n} must have type ${typeStr(want)} (main's parameters, then its result)`);
+      if (!typeEq(want, sig)) throw new TypeErr(`${n} must have type ${typeStr(want)} (main's parameters, then its result)`);
       return { name: n.split('.').pop().slice(9).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase(), expr: { app: { ref: h }, args: [...params.map(p => ({ var: p })), { var: port }] } };
     });
     if (params.includes(port)) throw new TypeErr(`${mainName}: a parameter may not be named like the output port "${port}"`);
