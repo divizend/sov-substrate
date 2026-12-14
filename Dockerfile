@@ -9,6 +9,8 @@ COPY src src
 COPY ui ui
 COPY pieces pieces
 COPY website website
+ENV SOV_CACHE=/opt/sov-cache
+RUN node bin/sov kernel && chmod -R a+rX /opt/sov-cache
 USER node
 ENV SOV_HOME=/tmp/sov-site SOV_SITE_HOSTS=localhost
 EXPOSE 8080

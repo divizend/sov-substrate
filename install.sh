@@ -37,5 +37,8 @@ rm -rf "$APP/sov"; mv "$APP/sov.new" "$APP/sov"
 printf '#!/bin/sh\nexec "%s" "%s/sov/bin/sov" "$@"\n' "$NODE" "$APP" > "$BIN/sov"; chmod +x "$BIN/sov"
 case ":$PATH:" in *":$BIN:"*) ;; *) for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.profile"; do [ -f "$rc" ] && ! grep -q '.local/bin' "$rc" && printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$rc"; done ;; esac
 
+say "Getting the Hydra kernel (the language sov's building blocks are written in)…"
+"$BIN/sov" kernel >/dev/null
+
 say "sov is installed. Starting it now…"
 if ( : < /dev/tty ) 2>/dev/null; then exec "$BIN/sov" start < /dev/tty; else exec "$BIN/sov" start; fi

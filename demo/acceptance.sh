@@ -12,7 +12,8 @@ expect_fail() { if "$@"; then echo "UNEXPECTED SUCCESS: $*"; exit 1; else echo "
 cd "$REPO"
 sed "s/18080/$PORT/g" demo/personal.sov > "$W/personal.sov"
 
-step "1. Bootstrap two independent participants on this machine (no network, no install step)"
+step "1. Bootstrap two independent participants on this machine (no install step; the Hydra kernel is fetched and verified once)"
+$SOV kernel
 $SOV --home "$W/alice" init --shares 3 --threshold 2 --json > "$W/alice-init.json"
 node -e 'const d=require(process.argv[1]); console.log("alice:", d.did); require("fs").writeFileSync(process.argv[2], d.recoveryShares[0]+"\n"+d.recoveryShares[2]+"\n")' "$W/alice-init.json" "$W/two-of-three-shares.txt"
 $SOV --home "$W/bob" init --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log("bob:  ", JSON.parse(s).did))'
@@ -81,5 +82,5 @@ node -e 'const fs=require("fs"),f=process.argv[1],h=JSON.parse(fs.readFileSync(f
 expect_fail $SOV --home "$W/alice" status
 cp "$W/head.bak" "$W/alice/refs/HEAD.json"
 
-step "12. Everything above ran without an AI, a central registry or network access (criterion 10)"
+step "12. Everything above ran without an AI or a central registry; the only download was the pinned Hydra kernel, once (criterion 10)"
 echo "workspace: $W"

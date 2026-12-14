@@ -13,6 +13,7 @@ import { createServer } from './serve.mjs';
 import { read, parseExpr, evaluate, makeCtx, toJson } from './lang.mjs';
 import { compileHydra } from './hydra.mjs';
 import { compileHydraFiles } from './stdlib.mjs';
+import { kernel, KERNEL } from './kernel.mjs';
 import { start } from './start.mjs';
 import { parseTarget, remoteSov, remoteShell, pushBundle, receive, BOOTSTRAP, runtimeTarball } from './host.mjs';
 import * as C from './crypto.mjs';
@@ -46,7 +47,8 @@ const HELP = `sov — sovereign computational substrate
 
   init [--shares N --threshold K]     create a home: identity (passphrase from SOV_PASSPHRASE) + store
   whoami                              print this home's identity (did:key)
-  add FILE.sov...                     compile pieces/functions into the store, type-check, run tests
+  add FILE.hydra...                   compile Hydra modules (official kernel) into pieces, type-check, run tests
+  kernel                              fetch and verify the pinned Hydra kernel now (otherwise on first use)
   search WORDS [in:TYPE] [out:TYPE]   discover pieces and functions (text and type directed)
   show NAME|HASH                      a piece's interface, contracts, dependencies, source
   test NAME                           run a piece's tests
@@ -330,6 +332,10 @@ export async function main(argv) {
     }
     case 'rdf': { const nt = toNTriples(triples(home.store)); if (opt.out) { fs.writeFileSync(opt.out, nt); return console.log(`${nt.split('\n').length - 1} triples → ${opt.out}`); } return process.stdout.write(nt); }
     case 'query': return out(datalog(triples(home.store), opt.rules ? fs.readFileSync(opt.rules, 'utf8') : '', pos[0]), { json: true });
+    case 'kernel': {
+      const K = await kernel({ log: (m) => console.error(m) });
+      return out(opt.json ? { version: K.version, dir: K.dir, integrity: KERNEL.integrity, primitives: K.primitives.size } : `Hydra kernel ${K.version} (official hydra-kernel, ${KERNEL.integrity.slice(0, 22)}…) ready in ${K.dir}`, opt);
+    }
     case 'start': return start({ home: opt.home, port: opt.port, noBrowser: !!opt['no-browser'] });
     case 'site': {
       // The sov website: website/site.hydra composed into a one-piece system, signed, applied and served.
