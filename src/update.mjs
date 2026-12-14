@@ -108,7 +108,7 @@ export async function update({ app, current = null, log = () => {}, force = fals
     if (smoke.status !== 0) { fs.rmSync(tmp, { recursive: true, force: true }); throw new Error(`the new version failed its smoke test: ${(smoke.stderr || smoke.stdout || '').trim().slice(0, 300)}`); }
     fs.renameSync(tmp, dir);
   }
-  writeAtomic(path.join(app, 'current'), to + '\n');
+  writeAtomic(path.join(app, 'current'), to);
   // keep the active and the previous version, remove older ones
   const keep = new Set([to, current].filter(Boolean));
   for (const v of fs.readdirSync(versions)) if (!keep.has(v) && /^[0-9a-f]{40}$/.test(v)) fs.rmSync(path.join(versions, v), { recursive: true, force: true });
@@ -130,7 +130,7 @@ export function rollback() {
   const inst = installation(); if (!inst) throw new Error('not an installed sov');
   const s = readState(inst);
   if (!s.previous || !fs.existsSync(path.join(inst.app, 'versions', s.previous))) throw new Error('no previous version to go back to');
-  writeAtomic(path.join(inst.app, 'current'), s.previous + '\n');
+  writeAtomic(path.join(inst.app, 'current'), s.previous);
   writeState(inst, { ...s, previous: inst.current, pinned: true, notified: true });
   return { from: inst.current, to: s.previous };
 }

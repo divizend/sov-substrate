@@ -31,10 +31,13 @@ if [ -z "$NODE" ]; then
 fi
 
 say "Getting sov…"
+# A throwaway copy of main runs the verified installer: it checks every file against the commit's
+# git tree and installs into $APP/versions/<commit>. From then on sov updates itself daily.
 tmp="$(mktemp -d)"; fetch "$SOURCE" "$tmp/sov.tar.gz"
-rm -rf "$APP/sov.new"; mkdir -p "$APP/sov.new"; tar -xzf "$tmp/sov.tar.gz" -C "$APP/sov.new" --strip-components=1; rm -rf "$tmp"
-rm -rf "$APP/sov"; mv "$APP/sov.new" "$APP/sov"
-printf '#!/bin/sh\nexec "%s" "%s/sov/bin/sov" "$@"\n' "$NODE" "$APP" > "$BIN/sov"; chmod +x "$BIN/sov"
+mkdir -p "$tmp/bootstrap"; tar -xzf "$tmp/sov.tar.gz" -C "$tmp/bootstrap" --strip-components=1
+SOV_NO_AUTO_UPDATE=1 "$NODE" "$tmp/bootstrap/bin/sov" update --install "$APP"
+rm -rf "$tmp" "$APP/sov"
+printf '#!/bin/sh\nexec "%s" "%s/versions/$(cat "%s/current")/bin/sov" "$@"\n' "$NODE" "$APP" "$APP" > "$BIN/sov"; chmod +x "$BIN/sov"
 case ":$PATH:" in *":$BIN:"*) ;; *) for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.profile"; do [ -f "$rc" ] && ! grep -q '.local/bin' "$rc" && printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$rc"; done ;; esac
 
 say "Getting the Hydra kernel (the language sov's building blocks are written in)…"

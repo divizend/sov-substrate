@@ -38,18 +38,24 @@ if (-not $useSystemNode -and -not (Test-Path $privateNode)) {
 }
 
 Say 'Getting sov...'
+# A throwaway copy of main runs the verified installer: it checks every file against the commit's
+# git tree and installs into %LOCALAPPDATA%\sov\versions\<commit>. From then on sov updates itself daily.
 $tmp = Fresh 'sov-src'; $zip = Join-Path $tmp 'sov.zip'
 Invoke-WebRequest $Source -OutFile $zip -UseBasicParsing
 Expand-Archive $zip (Join-Path $tmp 'x') -Force
 $inner = Get-ChildItem (Join-Path $tmp 'x') -Directory | Select-Object -First 1
-$appDir = Join-Path $App 'app'; if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
-Move-Item $inner.FullName $appDir
+$nodeExe = if ($useSystemNode) { (Get-Command node).Source } else { $privateNode }
+$env:SOV_NO_AUTO_UPDATE = '1'
+& $nodeExe (Join-Path $inner.FullName 'bin\sov') update --install $App
+if ($LASTEXITCODE -ne 0) { throw 'Installing sov failed; nothing was changed.' }
+Remove-Item Env:\SOV_NO_AUTO_UPDATE
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+$old = Join-Path $App 'app'; if (Test-Path $old) { Remove-Item $old -Recurse -Force }
 
-# The `sov` command. Paths are relative to the .cmd file, so user names with spaces or
-# accents work.
+# The `sov` command reads which version is current. Paths are relative to the .cmd file, so user
+# names with spaces or accents work.
 $nodeCmd = if ($useSystemNode) { 'node' } else { '"%~dp0..\node\node.exe"' }
-Set-Content -Path (Join-Path $Bin 'sov.cmd') -Encoding ASCII -Value "@echo off`r`n$nodeCmd `"%~dp0..\app\bin\sov`" %*`r`n"
+Set-Content -Path (Join-Path $Bin 'sov.cmd') -Encoding ASCII -Value "@echo off`r`nset /p SOVV=<`"%~dp0..\current`"`r`n$nodeCmd `"%~dp0..\versions\%SOVV%\bin\sov`" %*`r`n"
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User'); if (-not $userPath) { $userPath = '' }
 if (-not (($userPath -split ';') -contains $Bin)) { [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';') + ';' + $Bin).TrimStart(';')), 'User') }
 if (-not (($env:Path -split ';') -contains $Bin)) { $env:Path = "$env:Path;$Bin" }
