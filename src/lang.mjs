@@ -191,6 +191,7 @@ export function typeOf(e, env = {}, resolve = () => fail('no references allowed 
   }
   if ('app' in e) {
     const f = T(e.app); if (!f.fn) fail(`cannot call a value of type ${typeStr(f)}`);
+    f.fn.params.forEach((pt, i) => { const a = e.args[i]; if (pt.fn && a?.fn && a.fn.length === pt.fn.params.length) a.fn.forEach((q, j) => { if (q[1] == null) q[1] = pt.fn.params[j]; }); });
     if (f.fn.params.length !== e.args.length) fail(`function expects ${f.fn.params.length} argument(s), got ${e.args.length}`);
     e.args.forEach((x, i) => { const m = mismatch(f.fn.params[i], T(x)); if (m) fail(`argument ${i + 1}: ${m}`); });
     return f.fn.ret;
@@ -200,6 +201,7 @@ export function typeOf(e, env = {}, resolve = () => fail('no references allowed 
     const lam = e.args[0]?.fn && e.args[0].fn.some(q => q[1] == null) ? e.args[0] : null;
     if (lam && ['map', 'filter', 'sort'].includes(e.prim) && e.args.length === 2) { const lt = T(e.args[1]); if (lt.list && lam.fn.length === 1) lam.fn[0][1] = lt.list; }
     if (lam && e.prim === 'fold' && e.args.length === 3) { const z = T(e.args[1]), lt = T(e.args[2]); if (lt.list && lam.fn.length === 2) { lam.fn[0][1] = z; lam.fn[1][1] = lt.list; } }
+    if (MONO[e.prim]) MONO[e.prim][0].forEach((pt, i) => { const a = e.args[i]; if (pt.fn && a?.fn && a.fn.length === pt.fn.params.length) a.fn.forEach((q, j) => { if (q[1] == null) q[1] = pt.fn.params[j]; }); });
     const p = e.prim, ts = e.args.map(x => T(x));
     const need = (n) => { if (ts.length !== n) fail(`${p} expects ${n} argument(s), got ${ts.length}`); };
     const listArg = (i) => { if (!ts[i].list) fail(`${p} argument ${i + 1}: expected a list but got ${typeStr(ts[i])}`); return ts[i].list; };

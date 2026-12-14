@@ -1,0 +1,40 @@
+## Default-deny nftables ruleset that opens only the listed ports; SSH (22/tcp) always stays open.
+module sov.net.firewall
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.logic as logic
+import hydra.core.lib.equality as equality
+import hydra.core.lib.ordering as ordering
+import hydra.core.lib.literals as literals
+import sov.effects as effects
+import sov.text as text
+
+term pieceId : string = "net/firewall"
+term version : string = "2.0.0"
+term summary : string = "Default-deny nftables ruleset that opens only the listed ports; SSH (22/tcp) always stays open."
+term needs : list<string> = ["fs.write:etc/nftables.conf", "pkg.install:nftables", "service.manage:nftables"]
+
+type Rule = record{port: int32, proto: string, comment: string}
+
+term valid : Rule → boolean = λr.
+  logic.and (logic.or (equality.equal (Rule[proto] r) "tcp") (equality.equal (Rule[proto] r) "udp"))
+            (logic.and (ordering.gt (Rule[port] r) 0) (ordering.lt (Rule[port] r) 65536))
+
+term line : Rule → string = λr.
+  strings.concat ["    ", Rule[proto] r, " dport ", literals.printInt32 (Rule[port] r), " accept comment \"", text.replace "\n" " " (text.replace "\"" "" (Rule[comment] r)), "\"\n"]
+
+term ruleset : list<Rule> → string = λallow. strings.concat [
+  "#!/usr/sbin/nft -f\n# rendered by sov from the system graph\nflush ruleset\ntable inet filter {\n  chain input {\n    type filter hook input priority 0; policy drop;\n",
+  "    ct state established,related accept\n    iif lo accept\n    meta l4proto { icmp, ipv6-icmp } accept\n    tcp dport 22 accept comment \"ssh (always open)\"\n",
+  strings.concat (lists.map sov.net.firewall.line (lists.filter sov.net.firewall.valid allow)),
+  "  }\n  chain forward { type filter hook forward priority 0; policy drop; }\n  chain output { type filter hook output priority 0; policy accept; }\n}\n"]
+
+term main : list<Rule> → list<resource> = λallow.
+  [effects.file "etc/nftables.conf" (sov.net.firewall.ruleset allow), effects.package "nftables", effects.service "nftables" ["etc/nftables.conf"]]
+
+term invariantSshNeverLockedOut : list<Rule> → list<resource> → boolean = λallow.λresources.
+  logic.and (text.contains "tcp dport 22 accept" (sov.net.firewall.ruleset allow)) (text.contains "policy drop" (sov.net.firewall.ruleset allow))
+term testOpensValidPortsOnly : boolean =
+  logic.and (text.contains "tcp dport 443 accept" (sov.net.firewall.ruleset [Rule{port = 443, proto = "tcp", comment = "https"}, Rule{port = 70000, proto = "tcp", comment = "bad"}]))
+            (logic.not (text.contains "70000" (sov.net.firewall.ruleset [Rule{port = 70000, proto = "tcp", comment = "bad"}])))

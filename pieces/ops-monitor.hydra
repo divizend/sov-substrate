@@ -1,0 +1,18 @@
+## HTTP health probes; failures are written as notifications to the outbox by `sov check`.
+module sov.ops.monitor
+
+import hydra.core.lib.lists as lists
+import hydra.core.lib.equality as equality
+import sov.effects as effects
+
+term pieceId : string = "ops/monitor"
+term version : string = "2.0.0"
+term summary : string = "HTTP health probes; failures are written as notifications to the outbox by `sov check`."
+term needs : list<string> = ["net.probe:*"]
+
+type Target = record{name: string, url: string, expect: string}
+
+term main : list<Target> → list<resource> = λtargets.
+  lists.map (λt. effects.probe (Target[name] t) (Target[url] t) (Target[expect] t)) targets
+
+term testOneProbePerTarget : boolean = equality.equal (lists.length (sov.ops.monitor.main [Target{name = "web", url = "http://127.0.0.1:1/", expect = "ok"}])) 1

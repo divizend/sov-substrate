@@ -1,0 +1,22 @@
+## A dynamic JSON endpoint: GET <prefix><name> answers with a greeting, computed by a pure function per request.
+module sov.web.hello
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.equality as equality
+import sov.effects as effects
+import sov.text as text
+
+term pieceId : string = "web/hello-api"
+term version : string = "2.0.0"
+term summary : string = "A dynamic JSON endpoint: GET <prefix><name> answers with a greeting, computed by a pure function per request."
+term needs : list<string> = ["http.serve:*"]
+
+term answer : string → string → string = λgreeting.λname.
+  strings.concat ["{\"message\":\"", greeting, ", ", text.replace "\"" "" (text.replace "\\" "" name), "\"}"]
+
+term main : string → string → string → list<resource> = λhost.λprefix.λgreeting.
+  [effects.handler host prefix (λname. sov.web.hello.answer greeting name)]
+
+term testAnswer : boolean = equality.equal (sov.web.hello.answer "Hi" "Ada\"") "{\"message\":\"Hi, Ada\"}"
+term testOneHandler : boolean = equality.equal (lists.length (sov.web.hello.main "h" "/api/hello/" "Hi")) 1

@@ -1,0 +1,15 @@
+## Places the push-notification endpoint (for example an ntfy topic URL) from the encrypted subgraph into a 0600 file.
+module sov.ops.notify
+
+import hydra.core.lib.lists as lists
+import hydra.core.lib.equality as equality
+import sov.effects as effects
+
+term pieceId : string = "ops/notify"
+term version : string = "2.0.0"
+term summary : string = "Places the push-notification endpoint (for example an ntfy topic URL) from the encrypted subgraph into a 0600 file."
+term needs : list<string> = ["fs.write:etc/sov/notify-url", "secret.read:*"]
+
+term main : string → list<resource> = λsecretName. [effects.secretFile "etc/sov/notify-url" secretName]
+
+term testOneSecretFile : boolean = equality.equal (lists.length (sov.ops.notify.main "ntfy")) 1
