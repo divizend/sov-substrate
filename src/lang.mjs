@@ -95,6 +95,9 @@ const MONO = {
   'git-repo': [[S, S], R], 'probe': [[S, S, S], R], 'secret-file': [[S, S], R],
   'res-kind': [[R], S], 'res-path': [[R], S], 'res-content': [[R], S],
   'service': [[S, { list: S }], R], 'package': [[S], R],
+  'codepoints': [[S], { list: I }], 'from-codepoints': [[{ list: I }], S],
+  'char-alnum': [[I], B], 'char-alpha': [[I], B], 'char-digit': [[I], B], 'char-space': [[I], B], 'char-upper': [[I], B], 'char-lower': [[I], B],
+  'char-to-lower': [[I], I], 'char-to-upper': [[I], I],
 };
 const GENERIC = new Set(['map', 'filter', 'fold', 'len', 'append', 'flatten', 'nth-or', '=', 'concat', 'sort']);
 export const PRIMS = new Set([...Object.keys(MONO), ...GENERIC]);
@@ -301,6 +304,16 @@ function prim(p, a, ctx) {
     case 'append': return bound(Object.freeze([...a[0], ...a[1]]));
     case 'flatten': return bound(Object.freeze(a[0].flat()));
     case 'nth-or': return a[1] >= 0 && a[1] < a[0].length ? a[0][a[1]] : a[2];
+    case 'codepoints': ctx.fuel -= a[0].length; return Object.freeze([...a[0]].map(c => c.codePointAt(0)));
+    case 'from-codepoints': ctx.fuel -= a[0].length; try { return bound(String.fromCodePoint(...a[0])); } catch { throw new EvalErr('invalid code point'); }
+    case 'char-alnum': return /[\p{L}\p{N}]/u.test(String.fromCodePoint(a[0]));
+    case 'char-alpha': return /\p{L}/u.test(String.fromCodePoint(a[0]));
+    case 'char-digit': return a[0] >= 48 && a[0] <= 57;
+    case 'char-space': return /\s/u.test(String.fromCodePoint(a[0]));
+    case 'char-upper': return /\p{Lu}/u.test(String.fromCodePoint(a[0]));
+    case 'char-lower': return /\p{Ll}/u.test(String.fromCodePoint(a[0]));
+    case 'char-to-lower': return String.fromCodePoint(a[0]).toLowerCase().codePointAt(0);
+    case 'char-to-upper': return String.fromCodePoint(a[0]).toUpperCase().codePointAt(0);
     case 'res-kind': return a[0].kind;
     case 'res-path': { const f = a[0].fields; return f.path ?? (f.host !== undefined ? f.host + (f.path ?? f.prefix) : f.name ?? ''); }
     case 'res-content': { const f = a[0].fields; return typeof f.content === 'string' ? f.content : typeof f.body === 'string' ? f.body : typeof f.description === 'string' ? f.description : ''; }

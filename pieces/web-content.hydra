@@ -1,0 +1,54 @@
+## Turns notes (title, text) into HTML pages with an index page linking all of them.
+module sov.web.content
+
+import hydra.core.lib.strings as strings
+import hydra.core.lib.lists as lists
+import hydra.core.lib.chars as chars
+import hydra.core.lib.logic as logic
+import hydra.core.lib.equality as equality
+import hydra.core.lib.ordering as ordering
+import hydra.core.lib.math as math
+
+term pieceId : string = "content/pages"
+term version : string = "2.0.0"
+term summary : string = "Turns notes (title, text) into HTML pages with an index page linking all of them."
+term output : string = "pages"
+
+type Note = record{title: string, text: string}
+type Page = record{path: string, html: string}
+
+term replace : string → string → string → string = λpat.λrep.λs. strings.join rep (strings.splitOn pat s)
+
+## Escapes text for HTML.
+term escape : string → string = λs.
+  sov.web.content.replace "'" "&#39;" (sov.web.content.replace "\"" "&quot;" (sov.web.content.replace ">" "&gt;" (sov.web.content.replace "<" "&lt;" (sov.web.content.replace "&" "&amp;" s))))
+
+## Lower-cases a title, keeps letters and digits, and joins the words with '-'.
+term slug : string → string = λs.
+  strings.join "-" (lists.filter (λw. ordering.gt (strings.length w) 0)
+    (strings.splitOn " " (strings.fromList (lists.filter (λc. logic.or (chars.isAlphaNum c) (chars.isSpace c)) (strings.toList (strings.toLower (sov.web.content.replace "-" " " s)))))))
+
+## A complete, escaped HTML5 document.
+term document : string → string → string = λtitle.λbody.
+  strings.concat ["<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">",
+    "<title>", sov.web.content.escape title, "</title><style>body{font:16px/1.5 system-ui;max-width:42rem;margin:3rem auto;padding:0 1rem}</style></head>\n<body>",
+    body, "</body></html>\n"]
+
+term page : Note → Page = λn.
+  Page{path = strings.concat ["/", sov.web.content.slug (Note[title] n), ".html"],
+       html = sov.web.content.document (Note[title] n)
+         (strings.concat ["<h1>", sov.web.content.escape (Note[title] n), "</h1><p>", sov.web.content.escape (Note[text] n), "</p><p><a href=\"/\">Back</a></p>"])}
+
+term item : Note → string = λn.
+  strings.concat ["<li><a href=\"/", sov.web.content.slug (Note[title] n), ".html\">", sov.web.content.escape (Note[title] n), "</a></li>"]
+
+term main : string → list<Note> → list<Page> = λsiteTitle.λnotes.
+  lists.concat2
+    [Page{path = "/", html = sov.web.content.document siteTitle (strings.concat ["<h1>", sov.web.content.escape siteTitle, "</h1><ul>", strings.concat (lists.map sov.web.content.item notes), "</ul>"])}]
+    (lists.map sov.web.content.page notes)
+
+term invariantIndexPlusOnePagePerNote : string → list<Note> → list<Page> → boolean = λsiteTitle.λnotes.λpages.
+  equality.equal (lists.length pages) (math.add (lists.length notes) 1)
+term testSlug : boolean = equality.equal (sov.web.content.slug "Hello, World!") "hello-world"
+term testEscape : boolean = equality.equal (sov.web.content.escape "<b>&") "&lt;b&gt;&amp;"
+term testIndexAndPages : boolean = equality.equal (lists.length (sov.web.content.main "Home" [Note{title = "Hi", text = "x"}])) 2

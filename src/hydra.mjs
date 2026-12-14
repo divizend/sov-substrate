@@ -31,6 +31,10 @@ const OFFICIAL = {
   [L + 'math.add']: P('+', 2), [L + 'math.sub']: P('-', 2), [L + 'math.mul']: P('*', 2), [L + 'math.div']: P('/', 2), [L + 'math.mod']: P('mod', 2),
   [L + 'math.negate']: { n: 1, f: (x) => ({ prim: '-', args: [{ lit: 0 }, x] }) },
   [L + 'literals.printInt32']: P('int->str', 1),
+  [L + 'strings.toList']: P('codepoints', 1), [L + 'strings.fromList']: P('from-codepoints', 1),
+  [L + 'chars.isAlphaNum']: P('char-alnum', 1), [L + 'chars.isAlpha']: P('char-alpha', 1), [L + 'chars.isDigit']: P('char-digit', 1),
+  [L + 'chars.isSpace']: P('char-space', 1), [L + 'chars.isUpper']: P('char-upper', 1), [L + 'chars.isLower']: P('char-lower', 1),
+  [L + 'chars.toLower']: P('char-to-lower', 1), [L + 'chars.toUpper']: P('char-to-upper', 1),
 };
 // Names used by nalenz.org/sov's own runtime that are not official 0.18.1 primitives.
 const COMPAT = {
@@ -234,10 +238,17 @@ export async function compileHydra(src, store, opts = {}) {
     const port = meta.output || (JSON.stringify(main.sig.fn.ret) === '{"list":"resource"}' ? 'resources' : 'out');
     const tests = Object.entries(local).filter(([n]) => /^test[A-Z0-9]/.test(n.split('.').pop()))
       .map(([n, h]) => ({ name: n.split('.').pop().slice(4).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase(), closed: true, check: { ref: h } }));
+    // Contracts: terms named invariant* take main's parameters and its result, and return boolean.
+    const invariants = Object.entries(local).filter(([n]) => /^invariant[A-Z0-9]/.test(n.split('.').pop())).map(([n, h]) => {
+      const sig = store.get(h).sig, want = { fn: { params: [...main.sig.fn.params, main.sig.fn.ret], ret: 'bool' } };
+      if (JSON.stringify(sig) !== JSON.stringify(want)) throw new TypeErr(`${n} must have type ${typeStr(want)} (main's parameters, then its result)`);
+      return { name: n.split('.').pop().slice(9).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase(), expr: { app: { ref: h }, args: [...params.map(p => ({ var: p })), { var: port }] } };
+    });
+    if (params.includes(port)) throw new TypeErr(`${mainName}: a parameter may not be named like the output port "${port}"`);
     const piece = { type: 'sov/piece', name: meta.pieceId, version: meta.version || '0.1.0', summary: meta.summary || meta.title || '', license: meta.license || 'MIT',
       inputs, outputs: { [port]: main.sig.fn.ret }, needs: [...(meta.needs || [])].sort(),
-      impl: { record: [[port, { app: { ref: local[mainName] }, args: params.map(n => ({ var: n })) }]] }, invariants: [], tests, source: 'hydra', module: modName };
-    piece.uses = [...refsOf([piece.impl, piece.tests])].sort();
+      impl: { record: [[port, { app: { ref: local[mainName] }, args: params.map(n => ({ var: n })) }]] }, invariants, tests, source: 'hydra', module: modName };
+    piece.uses = [...refsOf([piece.impl, piece.invariants, piece.tests])].sort();
     const errs = validatePiece(piece, store); if (errs.length) throw new TypeErr(`${meta.pieceId}:\n  ${errs.join('\n  ')}`);
     const h = store.put(piece); bindName(store, piece.name, h);
     out.push({ kind: 'sov/piece', name: piece.name, hash: h });
