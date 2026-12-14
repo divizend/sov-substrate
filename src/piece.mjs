@@ -1,6 +1,7 @@
 // Pieces: typed, content-addressed components with contracts and executable tests.
 import { read, parseType, parseExpr, typeOf, typeStr, mismatch, evaluate, makeCtx, checkJson, fromJson, toJson, valueEq, refsOf, structuralHash, print, Rec, TypeErr, EvalErr } from './lang.mjs';
 import { capabilityOk } from './caps.mjs';
+import { hydraExpr } from './hydra.mjs';
 
 const NAME_RE = /^[a-z][a-z0-9-]*(\/[a-z][a-z0-9-]*)*$/;
 
@@ -11,7 +12,9 @@ export function resolver(store) {
     if (cache.has(h)) return cache.get(h);
     const o = store.get(h);
     if (o.type !== 'sov/fn') throw new TypeErr(`${h} is not a function definition`);
-    const r = { expr: o.expr, type: o.sig, name: o.name };
+    // Hydra terms are stored as the kernel's JSON; sov's executable form is derived from it.
+    const sigOf = (x) => { try { return store.get(x).sig; } catch { return null; } };
+    const r = { expr: o.hydra ? hydraExpr(o, sigOf) : o.expr, type: o.sig, name: o.name };
     cache.set(h, r); return r;
   };
   return resolve;
