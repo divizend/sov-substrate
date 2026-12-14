@@ -32,6 +32,9 @@ bin/sov apply demo/personal.sov -m "first"     # sign revision 1, reconcile ./.s
 bin/sov serve --port 8080                      # apps by Host header; UI at http://127.0.0.1:8080/.sov/ui
 bin/sov inspect                                # dependency and permission structure
 ```
+## Updates
+An installed sov updates itself: once a day, in the background, it checks the main branch of this repository. A new version is installed side by side and switched to only if it is a descendant of the installed one (never a downgrade), every file matches the commit's git tree, and it passes a smoke test. You see one line when it happened. `sov update` updates now, `sov update --rollback` goes back one version (and pauses automatic updates until the next `sov update`), `SOV_NO_AUTO_UPDATE=1` turns it off. Servers follow their owner: `sov push` brings a server to the owner's version first. See ADR-11.
+
 ## Going live on any provider
 Any Linux machine with systemd that you can reach over SSH works (any VPS, cloud or bare metal):
 ```sh

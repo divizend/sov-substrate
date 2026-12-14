@@ -4,11 +4,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hashOf } from './canon.mjs';
 import { evaluateSystem } from './system.mjs';
 import { plan, apply } from './reconcile.mjs';
+import { installation } from './update.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -106,11 +108,44 @@ if ! command -v git >/dev/null 2>&1; then
   elif command -v pacman >/dev/null; then pacman -S --noconfirm --needed git
   else echo "no supported package manager" >&2; exit 1; fi
 fi
-mkdir -p "$PREFIX" "$BIN" && tar -xzf - -C "$PREFIX" <&3 && ln -sf "$PREFIX/bin/sov" "$BIN/sov"
-echo "sov installed in $PREFIX, node $(node --version)"
+VERSION="\${SOV_VERSION:?}"
+mkdir -p "$PREFIX/versions/$VERSION.tmp" "$PREFIX/bin" "$BIN" && tar -xzf - -C "$PREFIX/versions/$VERSION.tmp" <&3
+rm -rf "$PREFIX/versions/$VERSION" && mv "$PREFIX/versions/$VERSION.tmp" "$PREFIX/versions/$VERSION"
+printf '%s' "$VERSION" > "$PREFIX/current.tmp" && mv "$PREFIX/current.tmp" "$PREFIX/current"
+printf '#!/bin/sh\nexec node "%s/versions/$(cat "%s/current")/bin/sov" "$@"\n' "$PREFIX" "$PREFIX" > "$PREFIX/bin/sov" && chmod +x "$PREFIX/bin/sov"
+ln -sf "$PREFIX/bin/sov" "$BIN/sov"
+echo "sov $VERSION installed in $PREFIX, node $(node --version)"
 `;
 // The runtime as a gzipped ustar archive, written in Node so it works the same from
 // Windows, macOS and Linux (no tar binary needed on the owner's machine).
+// Servers follow their owner's version: on push, a different version on the server is replaced
+// by the owner's runtime (which the owner's machine verified when it updated itself).
+export const UPGRADE = `set -eu
+PREFIX="\${PREFIX:-/opt/sov}"; VERSION="\${SOV_VERSION:?}"
+mkdir -p "$PREFIX/versions/$VERSION.tmp" "$PREFIX/bin" && tar -xzf - -C "$PREFIX/versions/$VERSION.tmp"
+rm -rf "$PREFIX/versions/$VERSION" && mv "$PREFIX/versions/$VERSION.tmp" "$PREFIX/versions/$VERSION"
+prev="$(cat "$PREFIX/current" 2>/dev/null || true)"
+printf '%s' "$VERSION" > "$PREFIX/current.tmp" && mv "$PREFIX/current.tmp" "$PREFIX/current"
+printf '#!/bin/sh\\nexec node "%s/versions/$(cat "%s/current")/bin/sov" "$@"\\n' "$PREFIX" "$PREFIX" > "$PREFIX/bin/sov" && chmod +x "$PREFIX/bin/sov"
+ln -sf "$PREFIX/bin/sov" /usr/local/bin/sov 2>/dev/null || true
+for v in "$PREFIX"/versions/*; do n="$(basename "$v")"; [ "$n" = "$VERSION" ] || [ "$n" = "$prev" ] || rm -rf "$v"; done
+echo "sov $VERSION active on this server (previous: \${prev:-none})"
+`;
+export function runtimeVersion() {
+  const inst = installation();
+  if (inst) return inst.version;
+  return 'dev-' + crypto.createHash('sha256').update(runtimeTarball()).digest('hex').slice(0, 12);
+}
+export function syncRuntime(t, log = () => {}) {
+  if (t.kind !== 'ssh') return null;               // local targets run this very runtime
+  let remote = null;
+  try { remote = JSON.parse(remoteSov(t, ['version', '--json'])).version; } catch { /* very old or broken: replace */ }
+  const mine = runtimeVersion();
+  if (remote === mine) return null;
+  log(`updating sov on ${t.host} from ${remote || 'unknown'} to ${mine}…`);
+  return remoteShell(t, UPGRADE, runtimeTarball(), { PREFIX: '/opt/sov', SOV_VERSION: mine }).trim();
+}
+
 export function runtimeTarball(root = REPO, entries = ['bin', 'src', 'ui', 'pieces', 'website', 'package.json', 'LICENSE', 'README.md']) {
   const blocks = [];
   const header = (name, size, mode, type) => {
