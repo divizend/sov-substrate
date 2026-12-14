@@ -135,7 +135,7 @@ export async function main(argv) {
     }
     case 'add': {
       const res = [];
-      for (const f of pos) for (const o of (f.endsWith('.hydra') ? compileHydra : compileSource)(fs.readFileSync(f, 'utf8'), home.store)) {
+      for (const f of pos) for (const o of await (f.endsWith('.hydra') ? compileHydra : compileSource)(fs.readFileSync(f, 'utf8'), home.store, { log: (m) => console.error(m) })) {
         const tests = o.kind === 'sov/piece' ? runTests(home.store.get(o.hash), home.store) : [];
         res.push({ ...o, tests: tests.length ? `${tests.filter(t => t.ok).length}/${tests.length} passed` : undefined, failures: tests.filter(t => !t.ok) });
       }
@@ -335,7 +335,7 @@ export async function main(argv) {
       const h = new Home(dir);
       const id = h.exists() ? h.unlock(pass()) : Home.init(dir, pass() || C.b64u(C.randomBytes(24))).identity;
       const siteSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'website', 'site.hydra'), 'utf8');
-      compileHydra(siteSrc, h.store);
+      await compileHydra(siteSrc, h.store, { log: (m) => console.error(m) });
       const src = `(system sov-website ${hosts.map((x, i) => `(use site-${i} site/sov-website (set host ${JSON.stringify(x)}))`).join(' ')} ${hosts.map((x, i) => `(grant site-${i} ${JSON.stringify('http.serve:' + x)})`).join(' ')})`;
       const sys = compileSystem(src, h.store, valueEvaluator(h.store));
       const ev = evaluateSystem(sys, h.store); if (!ev.ok) throw new Error('website does not evaluate: ' + ev.errors.map(e => e.message).join('; '));

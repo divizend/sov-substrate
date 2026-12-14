@@ -9,44 +9,49 @@ const get = (port, p, host) => new Promise((res, rej) => http.get({ host: '127.0
 import { Store } from '../src/store.mjs';
 import { compileHydra } from '../src/hydra.mjs';
 import { runTests } from '../src/piece.mjs';
-import { evaluate, makeCtx } from '../src/lang.mjs';
+import { evaluate, makeCtx, fromJson } from '../src/lang.mjs';
 import { resolver } from '../src/piece.mjs';
 import { start } from '../src/start.mjs';
 import { Home } from '../src/home.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sov-hy-'));
-const call = (s, h, args) => evaluate({ app: { ref: h }, args: args.map(lit => ({ lit })) }, {}, makeCtx({ resolve: resolver(s) }));
+const call = (s, h, args) => { const ps = s.get(h).sig.fn.params; return evaluate({ app: { ref: h }, args: args.map((v, i) => ({ var: `a${i}` })) }, Object.fromEntries(args.map((v, i) => [`a${i}`, fromJson(ps[i], v)])), makeCtx({ resolve: resolver(s) })); };
 
-test('Hydra syntax as used by nalenz.org/sov: λ, let, lists, qualified references, library primitives', () => {
+test('official Hydra syntax (parsed by hydra-kernel): λ, let, records, projections, lists, library primitives', async () => {
   const s = new Store(tmp());
-  const out = compileHydra(`## demo
-module demo.greet
+  const out = await compileHydra(`module demo.greet
 import hydra.core.lib.strings as strings
 import hydra.core.lib.lists as lists
 import hydra.core.lib.logic as logic
-import hydra.core.lib.equality as equality
+type Person = record{name: string, age: int32}
 term sep : string = ", "
-term greet : string → list<string> → string = λhello.λnames.
-  let shown := lists.map (λn. strings.concat2 hello n) names in
-  logic.ifElse (lists.null names) "nobody" (strings.intercalate demo.greet.sep shown)
-term count : list<string> → int32 = λxs. lists.foldl (λacc.λx. logic.ifElse (equality.equal x "") acc (acc)) (lists.length xs) xs`, s);
+term greet : string → list<Person> → string = λhello.λpeople.
+  let shown := λp. strings.concat2 hello (Person[name] p) in
+  logic.ifElse (lists.isEmpty people) "nobody" (strings.join demo.greet.sep (lists.map shown people))
+term adults : list<Person> → int32 = λps. lists.length (lists.filter (λp. ordering.gte (Person[age] p) 18) ps)`.replace('import hydra.core.lib.logic as logic', 'import hydra.core.lib.logic as logic\nimport hydra.core.lib.ordering as ordering'), s);
   const greet = out.find(o => o.name === 'demo.greet.greet').hash;
-  assert.equal(call(s, greet, ['Hi ', ['Ada', 'Bob']]), 'Hi Ada, Hi Bob');
-  assert.equal(call(s, greet, ['Hi ', []]), 'nobody');
+  assert.equal(call(s, greet, ['Hi ', [{ name: 'Ada', age: 36 }, { name: 'Bob', age: 9 }].map(r => r)]), 'Hi Ada, Hi Bob');
+  const obj = s.get(greet);
+  assert.equal(obj.kernel, 'hydra-kernel 0.18.1'); assert.ok(obj.hydra.body.lambda, 'stores the kernel JSON of the term');
+  assert.equal(obj.expr, undefined, 'no second representation is stored');
 });
 
-test('Hydra errors are explained: wrong declared type, unsupported primitive, unknown name', () => {
-  assert.throws(() => compileHydra('module m\nimport hydra.core.lib.strings as strings\nterm x : int32 = "a"', new Store(tmp())), /declared int but the definition has type string/);
-  assert.throws(() => compileHydra('module m\nimport hydra.core.lib.lists as lists\nterm x : list<string> → string = λl. lists.head l', new Store(tmp())), /lists.head is not supported/);
-  assert.throws(() => compileHydra('module m\nterm x : string = y', new Store(tmp())), /unknown name y/);
+test('Hydra errors are explained: types, impure and unsupported primitives, recursion, unknown names', async () => {
+  const S = () => new Store(tmp());
+  await assert.rejects(compileHydra('module m\nterm x : int32 = "a"', S()), /declared int but the definition has type string/);
+  await assert.rejects(compileHydra('module m\nimport hydra.core.lib.files as files\nterm x : string → string = λp. files.readFile p', S()), /impure Hydra primitive.*sov.effects/);
+  await assert.rejects(compileHydra('module m\nimport hydra.core.lib.lists as lists\nterm x : list<string> → string = λl. lists.head l', S()), /lists.head is not supported by sov yet/);
+  await assert.rejects(compileHydra('module m\nterm a : int32 = m.b\nterm b : int32 = m.a', S()), /recursive definitions are not allowed/);
+  await assert.rejects(compileHydra('module m\nterm x : string = y', S()), /unknown name y/);
+  await assert.rejects(compileHydra('module m\nterm x : string = ', S()), /Hydra: /);
 });
 
-test('the website is a Hydra piece whose own tests pass', () => {
+test('the website is a Hydra piece whose own tests pass', async () => {
   const s = new Store(tmp());
-  const out = compileHydra(fs.readFileSync(new URL('../website/site.hydra', import.meta.url), 'utf8'), s);
+  const out = await compileHydra(fs.readFileSync(new URL('../website/site.hydra', import.meta.url), 'utf8'), s);
   const piece = s.get(out.find(o => o.kind === 'sov/piece').hash);
   assert.equal(piece.name, 'site/sov-website'); assert.deepEqual(Object.keys(piece.inputs), ['host']);
-  const r = runTests(piece, s); assert.equal(r.length, 3); assert.ok(r.every(t => t.ok), JSON.stringify(r));
+  const r = runTests(piece, s); assert.equal(r.length, 4); assert.ok(r.every(t => t.ok), JSON.stringify(r));
 });
 
 test('sov start (non-interactive) creates a home, a recovery sheet with 3 working codes, and a starter site', async () => {
@@ -79,7 +84,7 @@ test('the same source gives the same object ids with Windows (CRLF) and Unix (LF
   const a = compileSource(src, new Store(tmp())).map(o => o.hash), b = compileSource(src.replace(/\n/g, '\r\n'), new Store(tmp())).map(o => o.hash);
   assert.deepEqual(a, b);
   const h = fs.readFileSync(new URL('../website/site.hydra', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.deepEqual(compileHydra(h, new Store(tmp())).map(o => o.hash), compileHydra(h.replace(/\n/g, '\r\n'), new Store(tmp())).map(o => o.hash));
+  assert.deepEqual((await compileHydra(h, new Store(tmp()))).map(o => o.hash), (await compileHydra(h.replace(/\n/g, '\r\n'), new Store(tmp()))).map(o => o.hash));
 });
 
 test('the runtime archive for hosts is built in Node and unpacks with a standard tar', { skip: process.platform === 'win32' && 'uses the system tar to check the archive' }, async () => {

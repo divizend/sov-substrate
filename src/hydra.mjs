@@ -172,7 +172,9 @@ const describe = (d) => { const m = d.metadata; const s = typeof m === 'string' 
 
 export async function compileHydra(src, store, opts = {}) {
   const K = await kernel(opts);
-  const mod = K.parseModule(src);
+  // Line endings carry no meaning in Hydra source; normalise them so Windows and Unix
+  // checkouts produce the same graph (doc comments would otherwise keep a \r).
+  const mod = K.parseModule(src.replace(/\r\n?/g, '\n'));
   const modName = mod.name;
   const nm = { ...names(store) }, out = [], types = {};
   // record types of this module (structural in sov)
